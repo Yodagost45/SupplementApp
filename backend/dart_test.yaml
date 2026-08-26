@@ -1,0 +1,4 @@
+# Tests tagged "integration" talk to a real Chroma server on localhost:8000.
+# They run by default; skip them with `dart test --exclude-tags integration`.
+tags:
+  integration:
