@@ -38,7 +38,7 @@ const _result = RecommendationResult(
     ),
   ],
   summary: 'One suggestion.',
-  notCovered: ['ashwagandha'],
+  notCovered: [NotCoveredItem(concern: 'Ashwagandha')],
 );
 
 void main() {

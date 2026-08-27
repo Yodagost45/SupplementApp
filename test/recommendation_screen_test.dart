@@ -53,7 +53,33 @@ const _result = RecommendationResult(
     ),
   ],
   summary: 'One suggestion, on weak evidence.',
-  notCovered: ['Frequent headaches'],
+  notCovered: [
+    NotCoveredItem(
+      concern: 'Frequent headaches',
+      detail: 'The only headache evidence here needs doses above the upper limit '
+          'and clinical supervision. See a doctor.',
+    ),
+  ],
+);
+
+/// Enough content to overflow the viewport, so the pinned disclaimer is
+/// actually being tested rather than incidentally fitting on screen.
+final _longResult = RecommendationResult(
+  recommendations: [
+    for (var i = 0; i < 6; i++)
+      Recommendation(
+        supplement: 'Supplement $i',
+        priority: Priority.medium,
+        rationale: 'A reasonably long rationale that takes up vertical space. ' * 3,
+        evidenceTier: EvidenceTier.tier2,
+        dose: '100 mg/day',
+        cautions: const ['A caution that also takes up space.'],
+      ),
+  ],
+  summary: 'Several suggestions.' * 5,
+  notCovered: [
+    NotCoveredItem(concern: 'Frequent headaches', detail: 'A detailed explanation. ' * 4),
+  ],
 );
 
 void main() {
@@ -99,21 +125,33 @@ void main() {
     ]));
     await tester.pumpAndSettle();
 
+    // Unlike the disclaimer, this may sit below the fold — it belongs in the
+    // scroll, it just must not be omitted.
+    await tester.scrollUntilVisible(
+      find.text('Not covered by these documents'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
     expect(find.text('Not covered by these documents'), findsOneWidget);
+    // The label leads, so the card stays scannable...
     expect(find.text('• Frequent headaches'), findsOneWidget);
+    // ...but the safety-relevant reason is still shown, not truncated away.
+    expect(find.textContaining('above the upper limit'), findsOneWidget);
   });
 
-  testWidgets('always shows the medical disclaimer alongside results', (tester) async {
-    await tester.pumpWidget(screenFor(const [
-      RecommendationsEvent(_result),
-      DoneEvent(stopReason: 'end_turn'),
+  testWidgets('the medical disclaimer stays visible without scrolling', (tester) async {
+    // It is pinned rather than appended to the list: a long result used to
+    // push it off-screen, which is exactly when it matters most. A finder only
+    // sees built widgets, so this fails if it ever goes back in the scroll.
+    await tester.pumpWidget(screenFor([
+      RecommendationsEvent(_longResult),
+      const DoneEvent(stopReason: 'end_turn'),
     ]));
     await tester.pumpAndSettle();
 
-    expect(
-      find.textContaining('not personal medical advice'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('not personal medical advice'), findsOneWidget);
   });
 
   testWidgets('an empty recommendation list says so plainly', (tester) async {
@@ -121,7 +159,6 @@ void main() {
       RecommendationsEvent(RecommendationResult(
         recommendations: [],
         summary: 'Nothing indicated.',
-        notCovered: [],
       )),
       DoneEvent(stopReason: 'end_turn'),
     ]));

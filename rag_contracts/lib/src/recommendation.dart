@@ -28,6 +28,42 @@ enum EvidenceTier {
       );
 }
 
+/// Something the answers raised that the corpus cannot address.
+///
+/// Split into a label and an explanation because the explanation is worth
+/// keeping: "the effective dose exceeds the upper limit, so see a doctor" is
+/// exactly the kind of thing that must not be lost to make a card fit. The UI
+/// leads with [concern] and shows [detail] underneath.
+class NotCoveredItem {
+  const NotCoveredItem({required this.concern, this.detail = ''});
+
+  /// A few words naming the gap — "Frequent headaches", not a paragraph.
+  final String concern;
+
+  /// One or two sentences on what the documents do and do not say about it.
+  final String detail;
+
+  /// Accepts either the object form or a bare string.
+  ///
+  /// Tolerating the string keeps a newer app from crashing against an older
+  /// backend that still sends the flat list.
+  static NotCoveredItem parse(Object? value) {
+    if (value is String) return NotCoveredItem(concern: value);
+    if (value is Map) {
+      return NotCoveredItem(
+        concern: value['concern']?.toString() ?? '',
+        detail: value['detail']?.toString() ?? '',
+      );
+    }
+    return const NotCoveredItem(concern: '');
+  }
+
+  Map<String, dynamic> toJson() => {
+        'concern': concern,
+        'detail': detail,
+      };
+}
+
 /// One questionnaire question and the user's answer to it.
 class QuestionAnswer {
   const QuestionAnswer({
@@ -168,19 +204,21 @@ class RecommendationResult {
   /// A first-class field rather than a sentence buried in [summary]: in a
   /// health context, "we have nothing on this" is a result the user needs to
   /// see, not a caveat the UI can quietly drop.
-  final List<String> notCovered;
+  final List<NotCoveredItem> notCovered;
 
   factory RecommendationResult.fromJson(Map<String, dynamic> json) => RecommendationResult(
         recommendations: (json['recommendations'] as List<dynamic>? ?? const [])
             .map((e) => Recommendation.fromJson(e as Map<String, dynamic>))
             .toList(growable: false),
         summary: json['summary'] as String? ?? '',
-        notCovered: (json['notCovered'] as List<dynamic>? ?? const []).cast<String>().toList(),
+        notCovered: (json['notCovered'] as List<dynamic>? ?? const [])
+            .map(NotCoveredItem.parse)
+            .toList(growable: false),
       );
 
   Map<String, dynamic> toJson() => {
         'recommendations': [for (final r in recommendations) r.toJson()],
         'summary': summary,
-        'notCovered': notCovered,
+        'notCovered': [for (final item in notCovered) item.toJson()],
       };
 }

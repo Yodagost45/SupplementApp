@@ -24,7 +24,7 @@ const _sampleResult = RecommendationResult(
     ),
   ],
   summary: 'One suggestion, weak evidence.',
-  notCovered: ['ashwagandha'],
+  notCovered: [NotCoveredItem(concern: 'Ashwagandha', detail: 'No document covers it.')],
 );
 
 void main() {
@@ -148,13 +148,25 @@ void main() {
       expect(decoded.toJson(), _sampleResult.toJson());
       expect(decoded.recommendations.single.priority, Priority.high);
       expect(decoded.recommendations.single.evidenceTier, EvidenceTier.tier3);
-      expect(decoded.notCovered, ['ashwagandha']);
+      expect(decoded.notCovered.single.concern, 'Ashwagandha');
+      expect(decoded.notCovered.single.detail, 'No document covers it.');
     });
 
     test('an unrecognised enum value degrades instead of throwing', () {
       expect(Priority.parse('urgent'), Priority.low);
       expect(Priority.parse(null), Priority.low);
       expect(EvidenceTier.parse('tier_9'), EvidenceTier.unclear);
+    });
+
+    test('a bare string notCovered entry still parses', () {
+      // Keeps a newer app from crashing against a backend still sending the
+      // old flat list.
+      final decoded = RecommendationResult.fromJson({
+        'notCovered': ['ashwagandha'],
+      });
+
+      expect(decoded.notCovered.single.concern, 'ashwagandha');
+      expect(decoded.notCovered.single.detail, '');
     });
 
     test('an empty result is still valid', () {

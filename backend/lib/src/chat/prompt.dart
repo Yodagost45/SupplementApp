@@ -117,11 +117,34 @@ Map<String, dynamic> recommendationSchema() => {
         },
         'notCovered': {
           'type': 'array',
-          'items': {'type': 'string'},
           'description':
               'Concerns the answers raised that the documents cannot speak to. Name the '
                   'concern, not the supplement. Empty array if the documents covered '
                   'everything raised.',
+          'items': {
+            'type': 'object',
+            'properties': {
+              // The schema subset has no maxLength, so the length limit can
+              // only be expressed here. Without it the model writes a
+              // paragraph and the UI has nothing short to lead with.
+              'concern': {
+                'type': 'string',
+                'description':
+                    'A short label naming the gap — at most about six words, like a '
+                        'heading. For example "Frequent headaches" or "Night-shift sleep '
+                        'disruption". Do not explain it here.',
+              },
+              'detail': {
+                'type': 'string',
+                'description':
+                    'One or two sentences on what the documents do and do not say, and '
+                        'what the user should do instead. Put any safety-relevant reason '
+                        'here rather than dropping it.',
+              },
+            },
+            'required': ['concern', 'detail'],
+            'additionalProperties': false,
+          },
         },
       },
       'required': ['summary', 'recommendations', 'notCovered'],
@@ -147,6 +170,9 @@ How to work:
 - Recommend only supplements the documents cover. If an answer points somewhere
   the documents do not go, put that concern in notCovered and move on. An empty
   recommendations array is a valid, useful answer.
+- In notCovered, keep concern to a short heading of a few words and put the
+  explanation in detail. Never merge the two into one long concern — the app
+  renders concern as a label and cannot show a paragraph there.
 - Every rationale must tie a specific answer to a specific retrieved excerpt.
   If you cannot point at both, do not make the recommendation.
 - Quote doses exactly as the source gives them, units and ranges intact. Never

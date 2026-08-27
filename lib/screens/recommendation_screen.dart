@@ -186,7 +186,25 @@ class _Results extends StatelessWidget {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),
-        child: ListView(
+        child: Column(
+          children: [
+            Expanded(child: _scrollingBody(context)),
+            // Pinned rather than appended to the list. It used to sit at the
+            // bottom of the scroll, where a long result pushed it off-screen —
+            // which is precisely when it matters most.
+            const Divider(height: 1),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: _Disclaimer(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _scrollingBody(BuildContext context) {
+    return ListView(
           padding: const EdgeInsets.all(16),
           children: [
             if (result.summary.isNotEmpty)
@@ -212,12 +230,8 @@ class _Results extends StatelessWidget {
             for (final recommendation in result.recommendations)
               _RecommendationCard(recommendation: recommendation),
             if (result.notCovered.isNotEmpty) _NotCovered(items: result.notCovered),
-            const SizedBox(height: 24),
-            const _Disclaimer(),
           ],
-        ),
-      ),
-    );
+        );
   }
 }
 
@@ -374,7 +388,7 @@ class _Labelled extends StatelessWidget {
 class _NotCovered extends StatelessWidget {
   const _NotCovered({required this.items});
 
-  final List<String> items;
+  final List<NotCoveredItem> items;
 
   @override
   Widget build(BuildContext context) {
@@ -402,8 +416,27 @@ class _NotCovered extends StatelessWidget {
             const SizedBox(height: 12),
             for (final item in items)
               Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text('• $item'),
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '• ${item.concern}',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    // The detail carries the safety-relevant reasoning — why a
+                    // dose is unsafe, when to see a doctor — so it is shown,
+                    // not tucked behind a tap.
+                    if (item.detail.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 12, top: 2),
+                        child: Text(
+                          item.detail,
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                  ],
+                ),
               ),
           ],
         ),

@@ -132,7 +132,9 @@ const _resultJson = {
       ],
     },
   ],
-  'notCovered': ['ashwagandha'],
+  'notCovered': [
+    {'concern': 'Ashwagandha', 'detail': 'Not covered by any document.'},
+  ],
 };
 
 Request recommendRequest(Object body, {String uid = 'user-1'}) => Request(
@@ -195,7 +197,8 @@ void main() {
     expect(result.recommendations.single.supplement, 'Magnesium');
     expect(result.recommendations.single.priority, Priority.high);
     expect(result.recommendations.single.evidenceTier, EvidenceTier.tier3);
-    expect(result.notCovered, ['ashwagandha']);
+    expect(result.notCovered.single.concern, 'Ashwagandha');
+    expect(result.notCovered.single.detail, 'Not covered by any document.');
     expect(events.last, isA<DoneEvent>());
   });
 

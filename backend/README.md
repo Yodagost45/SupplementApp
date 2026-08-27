@@ -272,7 +272,11 @@ dart run tool/recommend_once.dart          # one questionnaire, end to end
 - **`cloud_firestore` will not work here** — it is a Flutter plugin, and this
   backend uses no Firestore at all. The app talks to Firestore directly for
   questionnaires and posts the answers here.
-- **`notCovered` currently returns prose, not labels.** The schema asks for the
-  concern named; the model returns multi-sentence explanations. Good content,
-  wrong shape for UI chips — either tighten the schema description or split it
-  into `concern` and `detail`.
+- **`notCovered` is `{concern, detail}`, not a flat string.** The model was
+  returning paragraphs where a label was wanted, but the paragraphs carried
+  real safety reasoning — "the effective dose exceeds the upper limit, see a
+  doctor" — so the fix was to split it rather than truncate. The schema subset
+  has no `maxLength`, so "a few words" can only be stated in the field's
+  description; if concerns start coming back long again, that description is
+  the lever. `NotCoveredItem.parse` still accepts a bare string, so a newer app
+  does not crash against an older backend.

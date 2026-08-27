@@ -130,7 +130,12 @@ Future<void> main(List<String> args) async {
           stdout.writeln();
         }
         if (result.notCovered.isNotEmpty) {
-          stdout.writeln('not covered by the corpus: ${result.notCovered.join(', ')}');
+          stdout.writeln('not covered by the corpus:');
+          for (final item in result.notCovered) {
+            stdout.writeln('  • ${item.concern}  '
+                '(${item.concern.split(RegExp(r"\s+")).length} words)');
+            stdout.writeln('      ${item.detail}');
+          }
         }
 
       case DoneEvent(:final stopReason, :final inputTokens, :final outputTokens):
