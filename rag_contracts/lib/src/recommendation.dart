@@ -1,0 +1,186 @@
+import 'citation.dart';
+
+/// How strongly a supplement is suggested, given the answers and the evidence.
+enum Priority {
+  high,
+  medium,
+  low;
+
+  static Priority parse(String? value) => Priority.values.firstWhere(
+        (p) => p.name == value,
+        orElse: () => Priority.low,
+      );
+}
+
+/// Strength of the evidence base, as the corpus grades it.
+///
+/// The documents use a "Tier 1/2/3" scale, so this mirrors their vocabulary
+/// rather than inventing a second one that would have to be mapped.
+enum EvidenceTier {
+  tier1,
+  tier2,
+  tier3,
+  unclear;
+
+  static EvidenceTier parse(String? value) => EvidenceTier.values.firstWhere(
+        (t) => t.name == value,
+        orElse: () => EvidenceTier.unclear,
+      );
+}
+
+/// One questionnaire question and the user's answer to it.
+class QuestionAnswer {
+  const QuestionAnswer({
+    required this.question,
+    required this.questionType,
+    required this.answer,
+    this.scaleLow,
+    this.scaleHigh,
+  });
+
+  final String question;
+
+  /// Mirrors the `question_type` field in Firestore: `Radio`,
+  /// `Multiple choice`, `Text input` or `Slider`.
+  final String questionType;
+
+  final String answer;
+
+  /// Slider end labels. Without these a slider answer is just a number with
+  /// no direction — see [describeAnswer].
+  final String? scaleLow;
+  final String? scaleHigh;
+
+  /// The answer rendered so it means something on its own.
+  ///
+  /// A slider answer of "7" is unreadable without knowing what the ends of the
+  /// scale were: 7 out of 10 for "trouble sleeping" and 7 for "sleep quality"
+  /// point in opposite directions. Anything consuming an answer should go
+  /// through here rather than reading [answer] directly.
+  String describeAnswer() {
+    if (questionType == 'Slider' && scaleLow != null && scaleHigh != null) {
+      return '$answer on a scale from "$scaleLow" to "$scaleHigh"';
+    }
+    return answer;
+  }
+
+  factory QuestionAnswer.fromJson(Map<String, dynamic> json) => QuestionAnswer(
+        question: json['question'] as String? ?? '',
+        questionType: json['questionType'] as String? ?? 'Text input',
+        answer: json['answer'] as String? ?? '',
+        scaleLow: json['scaleLow'] as String?,
+        scaleHigh: json['scaleHigh'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'question': question,
+        'questionType': questionType,
+        'answer': answer,
+        if (scaleLow != null) 'scaleLow': scaleLow,
+        if (scaleHigh != null) 'scaleHigh': scaleHigh,
+      };
+}
+
+/// Request body of `POST /recommend`.
+class RecommendationRequest {
+  const RecommendationRequest({required this.questionnaireId, required this.answers});
+
+  final String questionnaireId;
+  final List<QuestionAnswer> answers;
+
+  factory RecommendationRequest.fromJson(Map<String, dynamic> json) => RecommendationRequest(
+        questionnaireId: json['questionnaireId'] as String? ?? '',
+        answers: (json['answers'] as List<dynamic>? ?? const [])
+            .map((e) => QuestionAnswer.fromJson(e as Map<String, dynamic>))
+            .toList(growable: false),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'questionnaireId': questionnaireId,
+        'answers': [for (final a in answers) a.toJson()],
+      };
+}
+
+/// One suggested supplement.
+class Recommendation {
+  const Recommendation({
+    required this.supplement,
+    required this.priority,
+    required this.rationale,
+    required this.evidenceTier,
+    this.dose,
+    this.cautions = const [],
+    this.citations = const [],
+  });
+
+  final String supplement;
+  final Priority priority;
+
+  /// Why this was suggested, tied to the user's answers.
+  final String rationale;
+
+  final EvidenceTier evidenceTier;
+
+  /// Dose as the source states it, units and ranges intact.
+  final String? dose;
+
+  final List<String> cautions;
+  final List<Citation> citations;
+
+  factory Recommendation.fromJson(Map<String, dynamic> json) => Recommendation(
+        supplement: json['supplement'] as String? ?? '',
+        priority: Priority.parse(json['priority'] as String?),
+        rationale: json['rationale'] as String? ?? '',
+        evidenceTier: EvidenceTier.parse(json['evidenceTier'] as String?),
+        dose: json['dose'] as String?,
+        cautions: (json['cautions'] as List<dynamic>? ?? const []).cast<String>().toList(),
+        citations: (json['citations'] as List<dynamic>? ?? const [])
+            .map((e) => Citation.fromJson(e as Map<String, dynamic>))
+            .toList(growable: false),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'supplement': supplement,
+        'priority': priority.name,
+        'rationale': rationale,
+        'evidenceTier': evidenceTier.name,
+        if (dose != null) 'dose': dose,
+        'cautions': cautions,
+        'citations': [for (final c in citations) c.toJson()],
+      };
+}
+
+/// The finished analysis of one questionnaire.
+class RecommendationResult {
+  const RecommendationResult({
+    required this.recommendations,
+    required this.summary,
+    this.notCovered = const [],
+  });
+
+  final List<Recommendation> recommendations;
+
+  /// Short plain-language overview to show above the cards.
+  final String summary;
+
+  /// Concerns raised by the answers that the corpus cannot speak to.
+  ///
+  /// A first-class field rather than a sentence buried in [summary]: in a
+  /// health context, "we have nothing on this" is a result the user needs to
+  /// see, not a caveat the UI can quietly drop.
+  final List<String> notCovered;
+
+  factory RecommendationResult.fromJson(Map<String, dynamic> json) => RecommendationResult(
+        recommendations: (json['recommendations'] as List<dynamic>? ?? const [])
+            .map((e) => Recommendation.fromJson(e as Map<String, dynamic>))
+            .toList(growable: false),
+        summary: json['summary'] as String? ?? '',
+        notCovered: (json['notCovered'] as List<dynamic>? ?? const []).cast<String>().toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'recommendations': [for (final r in recommendations) r.toJson()],
+        'summary': summary,
+        'notCovered': notCovered,
+      };
+}

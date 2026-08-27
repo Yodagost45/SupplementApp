@@ -59,3 +59,24 @@ Middleware requireAuth(FirebaseTokenVerifier verifier) {
     };
   };
 }
+
+/// Rejects any caller who is not an admin.
+///
+/// Layered *after* [requireAuth], which is what establishes the uid this
+/// checks. The corpus is shared and readable by every signed-in user, so this
+/// is the only thing standing between an ordinary account and the ability to
+/// rewrite what every recommendation is grounded in.
+Middleware requireAdmin(Set<String> adminUids) {
+  return (Handler inner) {
+    return (Request request) async {
+      if (!adminUids.contains(request.uid)) {
+        return errorResponse(
+          403,
+          'not_admin',
+          'This action is restricted to administrators.',
+        );
+      }
+      return inner(request);
+    };
+  };
+}

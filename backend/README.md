@@ -1,29 +1,33 @@
 # rag_backend
 
-Dart backend for the supplement app's RAG features. It exists so the Anthropic
-and Voyage API keys live on a server instead of inside the Flutter bundle,
-where anyone can extract them.
+Dart backend for the supplement app. It exists so the Anthropic and Voyage API
+keys live on a server instead of inside the Flutter bundle, where anyone can
+extract them.
 
 ```
-Flutter app ──HTTPS──► rag_backend ──► Claude (agent loop)
+Flutter app ──HTTPS──► rag_backend ──► Claude (agent loop, structured output)
                             ├────────► Voyage (embeddings)
-                            └────────► Chroma (vectors)
+                            └────────► Chroma (shared corpus)
 ```
+
+Admins curate one shared corpus of reference documents. Users never see that
+corpus directly — they answer a questionnaire, and the backend turns their
+answers into supplement recommendations grounded in those documents.
 
 ## Status
 
-| Route                   | Phase | State |
-| ----------------------- | ----- | ----- |
-| `GET /health`           | 1     | done — public, also reports Chroma |
-| `POST /ingest`          | 2     | done — chunk, embed, store |
-| `POST /chat`            | 3     | done — SSE, Claude + search tool |
-| `GET /files`            | 4     | done — derived from chunk metadata |
-| `DELETE /files/<id>`    | 4     | done — removes file and chunks |
+| Route                   | Tier      | State |
+| ----------------------- | --------- | ----- |
+| `GET /health`           | public    | done — also reports Chroma |
+| `GET /me`               | signed-in | done — returns `{uid, isAdmin}` |
+| `POST /recommend`       | signed-in | done — SSE, structured result |
+| `POST /ingest`          | **admin** | done — chunk, embed, store |
+| `GET /files`            | **admin** | done — the shared corpus |
+| `DELETE /files/<id>`    | **admin** | done — removes file and chunks |
 
 ## Running it
 
-Chroma first — `/health` reports `degraded` without it and `/ingest` returns
-503:
+Chroma first — `/health` reports `degraded` without it and writes return 503:
 
 ```bash
 chroma run --host 127.0.0.1 --port 8000 --path ./chroma-data
@@ -35,10 +39,9 @@ Then:
 cp backend/.env.example backend/.env
 ```
 
-`FIREBASE_PROJECT_ID` must be real, since it decides whose ID tokens are
-trusted, and `VOYAGE_API_KEY` must be real for `/ingest` to work. A placeholder
-`ANTHROPIC_API_KEY` must be real — and its account needs a credit balance —
-for `/chat`.
+`FIREBASE_PROJECT_ID` decides whose ID tokens are trusted. `VOYAGE_API_KEY` and
+`ANTHROPIC_API_KEY` must both be real, and the Anthropic account needs a credit
+balance. `ADMIN_UIDS` decides who may write to the corpus.
 
 ```bash
 cd backend && dart run bin/server.dart
@@ -54,7 +57,37 @@ cd backend && dart test
 Tests tagged `integration` talk to a real Chroma on `localhost:8000`. Without
 one running, use `dart test --exclude-tags integration`.
 
-## Checking auth end to end
+## Authorisation
+
+Three tiers, and which tier a route lands in is the main security decision in
+this codebase:
+
+- **public** — `/health` only.
+- **signed-in** — any valid Firebase ID token. Reads the corpus indirectly by
+  asking for recommendations.
+- **admin** — a uid listed in `ADMIN_UIDS`. Writes the corpus.
+
+`requireAuth` is applied **once in front of the whole cascade**, not per tier,
+so a route added to the wrong tier still cannot end up unauthenticated. Only
+`requireAdmin` is per-tier.
+
+### Adding an admin
+
+Get the uid from the Firebase console's Authentication tab, or from the running
+app:
+
+```bash
+ADMIN_UIDS=uid-one,uid-two
+```
+
+Restart the server. Admin status is **not** in the ID token: Firebase custom
+claims can only be set through the Firebase Admin SDK, which has no Dart port,
+and a Firestore lookup would reintroduce the service-account credential this
+backend deliberately does without. The cost of the env-var approach is that
+adding an admin needs a restart, and that the app has to ask `/me` rather than
+reading its own token.
+
+### Checking auth end to end
 
 `/health` needs no token:
 
@@ -62,17 +95,17 @@ one running, use `dart test --exclude-tags integration`.
 curl -s http://localhost:8080/health
 ```
 
-Everything else does. Get a real token from the running Flutter app —
+Everything else does. Get a token from the running app —
 `await FirebaseAuth.instance.currentUser!.getIdToken()` — and:
 
 ```bash
-curl -s http://localhost:8080/files -H "Authorization: Bearer $ID_TOKEN"
+curl -s http://localhost:8080/me -H "Authorization: Bearer $ID_TOKEN"
 ```
 
-A `501 not_implemented` whose message reads `Authenticated as <your-uid>` means
-the whole auth path works: signature checked against Google's live keys, issuer
-and audience matched to the project, uid extracted. Anything else is a real
-failure, and the `code` says which:
+`{"uid":"…","isAdmin":true}` means the whole auth path works: signature checked
+against Google's live keys, issuer and audience matched to the project, uid
+extracted, admin roster consulted. Anything else is a real failure, and the
+`code` says which:
 
 | Code | Meaning |
 | ---- | ------- |
@@ -82,15 +115,16 @@ failure, and the `code` says which:
 | `invalid_signature` | Not signed by Google, or an unknown key id |
 | `token_expired` | Call `getIdToken()` again |
 | `invalid_claims` | Valid token, wrong Firebase project |
+| `not_admin` | Valid user, not on the admin roster |
 | `key_fetch_failed` | Google's key endpoint is unreachable — 503, our fault |
 
-## How auth works
+### How token verification works
 
-There is no maintained Firebase Admin SDK for Dart, so
-`FirebaseTokenVerifier` does it directly: fetch Google's public keys from the
-[securetoken JWKS endpoint][jwks], verify the RS256 signature, then check
-`iss`, `aud` and `exp`. The claim checks are not optional — without them a
-valid ID token *from any other Firebase project* would authenticate here.
+There is no maintained Firebase Admin SDK for Dart, so `FirebaseTokenVerifier`
+does it directly: fetch Google's public keys from the [securetoken JWKS
+endpoint][jwks], verify the RS256 signature, then check `iss`, `aud` and `exp`.
+The claim checks are not optional — without them a valid ID token *from any
+other Firebase project* would authenticate here.
 
 Keys are cached for as long as `Cache-Control: max-age` says (roughly a day),
 concurrent requests share a single fetch, and if Google is briefly unreachable
@@ -98,135 +132,147 @@ the last known key set is used rather than logging everyone out.
 
 [jwks]: https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com
 
-## Ingesting a document
+## The corpus
+
+One shared, admin-curated set of documents. Every signed-in user's
+recommendations are grounded in all of it.
 
 ```bash
-curl -X POST http://localhost:8080/ingest -H "Authorization: Bearer $ID_TOKEN" -F "file=@notes.md"
-```
-
-`{"fileId":"…","status":"ready","chunkCount":7}` means the document is
-searchable. Only UTF-8 `.txt` and `.md` are accepted; anything else gets a
-`415` naming what works. PDF is not implemented — Dart has no lightweight
-extractor, so it needs a deliberate decision rather than a quiet dependency.
-
-The pipeline, in order:
-
-1. **Extract** — decode UTF-8, strip a BOM, normalise CRLF ([text_extractor.dart](lib/src/ingest/text_extractor.dart))
-2. **Chunk** — ~1200 chars with 150 overlap, splitting on paragraph → line →
-   sentence → word ([chunker.dart](lib/src/ingest/chunker.dart))
-3. **Embed** — Voyage `voyage-4`, batched ([voyage_client.dart](lib/src/embeddings/voyage_client.dart))
-4. **Store** — delete-then-upsert into Chroma ([chroma_store.dart](lib/src/storage/chroma_store.dart))
-
-### Things that will bite if changed carelessly
-
-- **`input_type` is not cosmetic.** Voyage embeds documents and queries into
-  different regions of the space. Indexing as `query`, or searching as
-  `document`, still returns results — just measurably worse ones, with nothing
-  in the logs to explain it. `VoyageClient` has no method that takes an input
-  type; `embedDocuments` and `embedQuery` each hard-code their own so the two
-  cannot be mismatched.
-- **Tenant isolation is one metadata filter.** Chroma has no row-level
-  security. `VectorStore` therefore accepts a `userId` on every method and a
-  `where` clause on none — the filter is built inside the implementation where
-  a caller cannot omit it. There is an integration test that stores two users'
-  chunks with *identical* embeddings and asserts the search still separates
-  them; if isolation regresses, that is what fails.
-- **File ids are `sha256(uid + fileName)`, not random.** Re-uploading
-  `notes.md` replaces the previous `notes.md` instead of competing with it in
-  search results. Making these random reintroduces duplicates.
-- **Replace means delete-then-upsert.** Upsert alone would leave the surplus
-  tail of a previous, longer version in the index, where it keeps surfacing as
-  text the document no longer contains.
-- **`EMBEDDING_DIMENSION` is fixed per collection.** Chroma pins
-  dimensionality on a collection's first write. Changing the dimension or the
-  Voyage model means changing `CHROMA_COLLECTION` too.
-
-## Chatting
-
-`POST /chat` takes a `ChatRequest` and answers with Server-Sent Events, one
-JSON [`ChatEvent`](../rag_contracts/lib/src/chat.dart) per `data:` line:
-`token`, `thinking`, `tool_start`, `tool_end`, and exactly one terminal `done`
-or `error`.
-
-```bash
-curl -N -X POST http://localhost:8080/chat -H "Authorization: Bearer $ID_TOKEN" -H 'content-type: application/json' -d '{"messages":[{"role":"user","content":"How much creatine should I take?"}]}'
-```
-
-The tool loop runs server-side: Claude asks for `search_documents`, the backend
-embeds the query, searches Chroma, feeds the excerpts back, and repeats until
-Claude answers or hits `maxToolIterations`. The app sends flat text and never
-sees an Anthropic content block, so the model and the retrieval strategy can
-change without a client release.
-
-### Things that will bite if changed carelessly
-
-- **The request shape is specific to the Claude 4.6+ family.** `budget_tokens`
-  is rejected outright; `thinking: {type: "adaptive"}` is the only on-mode, and
-  `display: "summarized"` must be explicit or reasoning streams back empty and
-  looks like a long stall. `temperature` is not accepted at all. Changing
-  `ANTHROPIC_MODEL` to an older model means revisiting all of this.
-- **Assistant turns must be echoed back verbatim.** Thinking blocks carry a
-  signature that is validated on replay, which is why `StreamedMessage.content`
-  holds raw maps rather than parsed objects — a typed model that quietly
-  dropped an unrecognised field would break the next turn.
-- **Parallel tool results go in one user message.** Splitting them across
-  several teaches the model to stop requesting parallel calls at all.
-- **`stop_reason` is checked before the content is treated as an answer.** A
-  refusal arrives as a normal HTTP 200 with an empty-looking body.
-- **Errors after the first byte cannot be HTTP statuses.** The 200 and the SSE
-  headers are already sent, so anything that fails mid-stream becomes a
-  terminal `error` event instead. Validation therefore happens *before* the
-  stream opens, where it can still be a 400.
-- **`server.autoCompress` is off.** gzip buffers chunks, which defeats
-  streaming.
-
-## Listing and deleting files
-
-```bash
+curl -X POST http://localhost:8080/ingest -H "Authorization: Bearer $ID_TOKEN" -F "file=@Magnesium.txt"
 curl -s http://localhost:8080/files -H "Authorization: Bearer $ID_TOKEN"
 curl -s -X DELETE http://localhost:8080/files/<fileId> -H "Authorization: Bearer $ID_TOKEN"
 ```
 
-**There is no file table.** `/files` is reconstructed by folding over the
-`userId`, `fileId`, `fileName`, `fileBytes` and `ingestedAt` metadata that
-`/ingest` writes onto every chunk. The original plan put this in Firestore;
-that needed a service-account key, and the only thing it bought was a
-`status: failed` row for a failed ingest — which cannot happen, because ingest
-is synchronous and a failure returns an HTTP error having written nothing.
-Deriving from Chroma removes a credential and makes the two impossible to
-disagree: a file exists exactly as long as its chunks do.
+Only UTF-8 `.txt` and `.md` are accepted; anything else gets a `415` naming
+what works. PDF is not implemented — Dart has no lightweight extractor, so it
+needs a deliberate decision rather than a quiet dependency.
+
+The pipeline: **extract** ([text_extractor.dart](lib/src/ingest/text_extractor.dart))
+→ **chunk** at ~1200 chars with 150 overlap ([chunker.dart](lib/src/ingest/chunker.dart))
+→ **embed** with Voyage ([voyage_client.dart](lib/src/embeddings/voyage_client.dart))
+→ **store** delete-then-upsert ([chroma_store.dart](lib/src/storage/chroma_store.dart)).
+
+There is no file table. `/files` is rebuilt by folding over the `fileId`,
+`fileName`, `fileBytes`, `uploadedBy` and `ingestedAt` metadata written onto
+every chunk, so a file exists exactly as long as its chunks do and the two
+cannot disagree.
 
 ### Things that will bite if changed carelessly
 
-- **The cost of `/files` scales with chunks, not files.** It pages through
-  chunk metadata (`scanPageSize` at a time, `include: [metadatas]` so document
-  text is never fetched) up to `maxScannedChunks`. That ceiling is a guard, not
-  a tuning knob — if a real account hits it, the answer is a file table, not a
-  bigger number.
-- **`DELETE` looks before it deletes** so a wrong id is a 404 rather than a
-  silent success. A file belonging to someone else is reported as not found,
-  which is both true from the caller's side and the right amount to reveal.
-  There is a test asserting the cross-tenant case does not delete anything —
-  a 404 that still deleted would be the real bug.
-- **`fileBytes` is repeated on every chunk.** Chroma metadata is flat
-  key-value with nowhere per-file to put it. Chunks written before this field
-  existed list as `0 B` until the file is re-ingested.
+- **Write authorisation is the whole security model.** Reads are unfiltered by
+  design — there is one corpus and everyone sees all of it. That means
+  `requireAdmin` on `/ingest` and `/files` is the only thing standing between
+  an ordinary account and rewriting what every user's recommendations rest on.
+  `VectorStore` takes no caller identity precisely so nobody adds a read filter
+  and mistakes it for access control. This replaced an earlier per-user model;
+  do not reintroduce half of it.
+- **`input_type` is not cosmetic.** Voyage embeds documents and queries into
+  different regions of the space. Indexing as `query`, or searching as
+  `document`, still returns results — just measurably worse ones, with nothing
+  in the logs to explain it. `VoyageClient` has no method taking an input type;
+  `embedDocuments` and `embedQuery` each hard-code their own.
+- **File ids are `sha256(fileName)`.** Re-uploading `Magnesium.txt` replaces
+  the previous one rather than forking it. No uid in the hash: the corpus is
+  shared, so `Magnesium.txt` is one canonical document whichever admin uploaded
+  it. `uploadedBy` is provenance only and never gates a read.
+- **Replace means delete-then-upsert.** Upsert alone would leave the surplus
+  tail of a previous, longer version in the index, surfacing as text the
+  document no longer contains.
+- **`/files` cost scales with chunks, not files.** It pages metadata
+  `scanPageSize` at a time with `include: [metadatas]` so document text is
+  never fetched, capped at `maxScannedChunks`. That cap is a guard, not a
+  tuning knob — if a real corpus hits it, the answer is a file table.
+- **`EMBEDDING_DIMENSION` is fixed per collection.** Chroma pins
+  dimensionality on first write. Changing the dimension or the Voyage model
+  means changing `CHROMA_COLLECTION` too.
+- **Changing the chunking or the file-id scheme orphans existing data.** Wipe
+  the collection and re-ingest rather than leaving two generations side by
+  side.
+
+## Recommending
+
+`POST /recommend` takes a [`RecommendationRequest`](../rag_contracts/lib/src/recommendation.dart)
+and answers with Server-Sent Events, one JSON [`AgentEvent`](../rag_contracts/lib/src/agent.dart)
+per `data:` line: `thinking`, `tool_start`, `tool_end`, then one terminal
+`recommendations` plus `done`, or a single `error`.
+
+```bash
+curl -N -X POST http://localhost:8080/recommend -H "Authorization: Bearer $ID_TOKEN" -H 'content-type: application/json' -d '{"questionnaireId":"q1","answers":[{"question":"How is your sleep?","questionType":"Slider","answer":"2","scaleLow":"Very poor","scaleHigh":"Excellent"}]}'
+```
+
+The app reads the questionnaire and its answers from Firestore, posts the
+pairs, and renders the structured result. The tool loop runs server-side, so
+the model and the retrieval strategy can change without a client release.
+
+### Things that will bite if changed carelessly
+
+- **A slider answer without its scale is meaningless.** "7" for *sleep quality*
+  and "7" for *trouble sleeping* point in opposite directions, and a model
+  handed a bare number will guess, confidently and invisibly. Answers must
+  carry `questionType` and `scaleLow`/`scaleHigh`, and everything reading an
+  answer goes through `QuestionAnswer.describeAnswer()` rather than touching
+  `answer` directly.
+- **The schema enums are derived from the Dart enums**, not typed out
+  alongside them. If they drift, the model returns values the parser silently
+  downgrades to `low`/`unclear`. There is a test asserting they match.
+- **The JSON Schema subset is restricted.** No `minimum`/`maximum`, no string
+  lengths, no recursion. Bounded values have to be enums. Structured outputs
+  and `strict: true` tool use compose fine — they constrain different things.
+- **The request shape is specific to the Claude 4.6+ family.**
+  `budget_tokens` is rejected; `thinking: {type: "adaptive"}` is the only
+  on-mode, and `display: "summarized"` must be explicit or reasoning streams
+  back empty and looks like a stall. `temperature` is not accepted at all.
+- **Assistant turns are echoed back verbatim.** Thinking blocks carry a
+  signature validated on replay, which is why `StreamedMessage.content` holds
+  raw maps rather than parsed objects.
+- **Parallel tool results go in one user message.** Splitting them teaches the
+  model to stop requesting parallel calls.
+- **`stop_reason` is checked before the content is treated as an answer.** A
+  refusal arrives as a normal HTTP 200.
+- **Errors after the first byte cannot be HTTP statuses.** The 200 and SSE
+  headers are already sent, so a mid-stream failure becomes a terminal `error`
+  event. Validation therefore runs *before* the stream opens, where a 400 is
+  still possible.
+- **`server.autoCompress` is off.** gzip buffers chunks, which defeats
+  streaming.
+
+### Cost and latency
+
+A five-round run over the four-document corpus measured **~39k input tokens,
+~5k output, 302 seconds**. Most of that wall time was Voyage rate limiting, not
+model thinking: the free tier without a payment method allows 3 requests and
+10k tokens per minute, and every search is one embedding request. Adding a
+payment method removes the stall. Failing that, lowering `maxToolIterations`
+trades thoroughness for speed.
+
+## Dev harnesses
+
+These drive the real handlers against real services with a synthetic uid, so
+they need no Firebase ID token. Auth is the only layer they skip.
+
+```bash
+dart run tool/ingest_files.dart ../*.txt   # ingest, then probe retrieval
+dart run tool/files_once.dart              # list the corpus; --delete <id>
+dart run tool/recommend_once.dart          # one questionnaire, end to end
+```
+
+`ingest_files.dart` paces itself at 21s between files for the Voyage free tier;
+`--pace 0` disables that once billing is set up.
 
 ## Notes for the next phase
 
 - **Middleware order is load-bearing.** CORS runs outside auth so preflight
   `OPTIONS` — which browsers send without an `Authorization` header — gets a
-  204 instead of a 401. Reordering these silently breaks Flutter web only.
+  204 instead of a 401. Reordering silently breaks Flutter web only.
 - **Unknown paths return 401, not 404,** when unauthenticated. `/health` is
-  matched first; everything else falls through to the authenticated router,
-  which checks the token before it checks the route.
+  matched first; everything else falls through to the authenticated tiers,
+  which check the token before the route.
 - **`Request.uid` throws** if read outside an authenticated route, so a handler
   can never silently operate on an empty user id.
-- **`cloud_firestore` will not work here** — it is a Flutter plugin. Server-side
-  Firestore access needs `googleapis_auth` plus the Firestore REST API and a
-  service account.
-- **Firestore is not used by the backend at all.** Phase 4 settled this by
-  deriving `/files` from Chroma metadata, so the server needs no service
-  account and no Google credentials beyond the public keys it fetches to
-  verify ID tokens. The app still uses Firestore directly for questionnaires;
-  that is unaffected.
+- **`cloud_firestore` will not work here** — it is a Flutter plugin, and this
+  backend uses no Firestore at all. The app talks to Firestore directly for
+  questionnaires and posts the answers here.
+- **`notCovered` currently returns prose, not labels.** The schema asks for the
+  concern named; the model returns multi-sentence explanations. Good content,
+  wrong shape for UI chips — either tighten the schema description or split it
+  into `concern` and `detail`.

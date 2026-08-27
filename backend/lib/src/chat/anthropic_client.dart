@@ -100,6 +100,7 @@ class AnthropicClient {
     required List<Map<String, dynamic>> system,
     required List<Map<String, dynamic>> messages,
     required List<Map<String, dynamic>> tools,
+    Map<String, dynamic>? outputFormat,
     void Function(String text)? onText,
     void Function(String text)? onThinking,
   }) async {
@@ -114,7 +115,13 @@ class AnthropicClient {
       // is what turns on the readable summary, which would otherwise be
       // omitted and look like a long silent pause in the UI.
       'thinking': {'type': 'adaptive', 'display': 'summarized'},
-      'output_config': {'effort': effort},
+      // format and effort are separate fields of the same object; structured
+      // outputs constrain the final response while strict tool use constrains
+      // tool arguments, and the two compose.
+      'output_config': {
+        'effort': effort,
+        'format': ?outputFormat,
+      },
       if (enableFallbacks) 'fallbacks': 'default',
     };
 

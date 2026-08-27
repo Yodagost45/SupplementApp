@@ -9,9 +9,27 @@ import 'package:test/test.dart';
 T reencode<T>(Object value, T Function(Map<String, dynamic>) parse) =>
     parse(jsonDecode(jsonEncode(value)) as Map<String, dynamic>);
 
+const _sampleResult = RecommendationResult(
+  recommendations: [
+    Recommendation(
+      supplement: 'Magnesium',
+      priority: Priority.high,
+      rationale: 'Reported poor sleep and muscle cramps.',
+      evidenceTier: EvidenceTier.tier3,
+      dose: '~250 mg elemental Mg/day',
+      cautions: ['Reduce dose in renal impairment.'],
+      citations: [
+        Citation(fileId: 'f1', fileName: 'Magnesium.txt', chunkIndex: 6),
+      ],
+    ),
+  ],
+  summary: 'One suggestion, weak evidence.',
+  notCovered: ['ashwagandha'],
+);
+
 void main() {
-  group('ChatEvent', () {
-    final samples = <ChatEvent>[
+  group('AgentEvent', () {
+    final samples = <AgentEvent>[
       const TokenEvent('hello '),
       const ThinkingEvent('considering the dose'),
       const ToolStartEvent(toolUseId: 'toolu_1', query: 'magnesium glycinate'),
@@ -27,13 +45,14 @@ void main() {
           ),
         ],
       ),
+      const RecommendationsEvent(_sampleResult),
       const DoneEvent(stopReason: 'end_turn', inputTokens: 1200, outputTokens: 340),
       const ErrorEvent(code: 'upstream_error', message: 'Anthropic returned 529.'),
     ];
 
     for (final sample in samples) {
       test('${sample.toJson()['type']} survives a round trip', () {
-        final decoded = reencode(sample, ChatEvent.fromJson);
+        final decoded = reencode(sample, AgentEvent.fromJson);
 
         expect(decoded.runtimeType, sample.runtimeType);
         expect(decoded.toJson(), sample.toJson());
@@ -41,7 +60,7 @@ void main() {
     }
 
     test('an unknown type decodes to an error rather than throwing', () {
-      final decoded = ChatEvent.fromJson({'type': 'from_the_future'});
+      final decoded = AgentEvent.fromJson({'type': 'from_the_future'});
 
       expect(decoded, isA<ErrorEvent>());
       expect((decoded as ErrorEvent).code, 'unknown_event');
@@ -50,11 +69,12 @@ void main() {
     test('switching over the sealed hierarchy is exhaustive', () {
       // Compiles only while every subtype is covered — if a new event is added
       // without updating consumers, this stops building.
-      String describe(ChatEvent event) => switch (event) {
+      String describe(AgentEvent event) => switch (event) {
             TokenEvent() => 'token',
             ThinkingEvent() => 'thinking',
             ToolStartEvent() => 'tool_start',
             ToolEndEvent() => 'tool_end',
+            RecommendationsEvent() => 'recommendations',
             DoneEvent() => 'done',
             ErrorEvent() => 'error',
           };
@@ -64,20 +84,104 @@ void main() {
         'thinking',
         'tool_start',
         'tool_end',
+        'recommendations',
         'done',
         'error',
       ]);
     });
   });
 
-  test('ChatRequest omits an empty fileIds instead of sending null', () {
-    const request = ChatRequest(
-      messages: [ChatTurn(role: ChatRole.user, content: 'What should I take?')],
-      fileIds: [],
+  group('QuestionAnswer', () {
+    test('a slider answer carries its scale into the description', () {
+      // A bare "7" is directionless: 7 for "sleep quality" and 7 for "trouble
+      // sleeping" mean opposite things.
+      const answer = QuestionAnswer(
+        question: 'How would you rate your sleep?',
+        questionType: 'Slider',
+        answer: '7',
+        scaleLow: 'Very poor',
+        scaleHigh: 'Excellent',
+      );
+
+      expect(answer.describeAnswer(), '7 on a scale from "Very poor" to "Excellent"');
+    });
+
+    test('a slider with no labels degrades to the raw value', () {
+      const answer = QuestionAnswer(
+        question: 'Rate it',
+        questionType: 'Slider',
+        answer: '7',
+      );
+
+      expect(answer.describeAnswer(), '7');
+    });
+
+    test('other question types pass the answer through unchanged', () {
+      for (final type in ['Radio', 'Multiple choice', 'Text input']) {
+        final answer = QuestionAnswer(
+          question: 'q',
+          questionType: type,
+          answer: 'Low energy, Muscle cramps',
+        );
+        expect(answer.describeAnswer(), 'Low energy, Muscle cramps');
+      }
+    });
+
+    test('survives a round trip with its scale intact', () {
+      const answer = QuestionAnswer(
+        question: 'Sleep?',
+        questionType: 'Slider',
+        answer: '3',
+        scaleLow: 'Never',
+        scaleHigh: 'Always',
+      );
+
+      final decoded = reencode(answer, QuestionAnswer.fromJson);
+      expect(decoded.describeAnswer(), answer.describeAnswer());
+    });
+  });
+
+  group('RecommendationResult', () {
+    test('survives a round trip', () {
+      final decoded = reencode(_sampleResult, RecommendationResult.fromJson);
+
+      expect(decoded.toJson(), _sampleResult.toJson());
+      expect(decoded.recommendations.single.priority, Priority.high);
+      expect(decoded.recommendations.single.evidenceTier, EvidenceTier.tier3);
+      expect(decoded.notCovered, ['ashwagandha']);
+    });
+
+    test('an unrecognised enum value degrades instead of throwing', () {
+      expect(Priority.parse('urgent'), Priority.low);
+      expect(Priority.parse(null), Priority.low);
+      expect(EvidenceTier.parse('tier_9'), EvidenceTier.unclear);
+    });
+
+    test('an empty result is still valid', () {
+      final decoded = RecommendationResult.fromJson({});
+
+      expect(decoded.recommendations, isEmpty);
+      expect(decoded.notCovered, isEmpty);
+      expect(decoded.summary, '');
+    });
+  });
+
+  test('RecommendationRequest round-trips', () {
+    const request = RecommendationRequest(
+      questionnaireId: 'W7jyKf4VWHrPCwVsEB2r',
+      answers: [
+        QuestionAnswer(question: 'Sleep?', questionType: 'Radio', answer: 'Poorly'),
+      ],
     );
 
-    expect(request.toJson().containsKey('fileIds'), isFalse);
-    expect(reencode(request, ChatRequest.fromJson).messages.single.role, ChatRole.user);
+    final decoded = reencode(request, RecommendationRequest.fromJson);
+    expect(decoded.questionnaireId, request.questionnaireId);
+    expect(decoded.answers.single.answer, 'Poorly');
+  });
+
+  test('MeResponse round-trips and defaults to non-admin', () {
+    expect(reencode(const MeResponse(uid: 'u1', isAdmin: true), MeResponse.fromJson).isAdmin, isTrue);
+    expect(MeResponse.fromJson(const {}).isAdmin, isFalse);
   });
 
   test('FileSummary keeps createdAt in UTC across a round trip', () {
@@ -88,6 +192,7 @@ void main() {
       chunkCount: 7,
       status: FileStatus.ready,
       createdAt: DateTime.utc(2026, 8, 26, 12, 30),
+      uploadedBy: 'admin-uid',
     );
 
     final decoded = reencode(summary, FileSummary.fromJson);
@@ -95,6 +200,7 @@ void main() {
     expect(decoded.createdAt, summary.createdAt);
     expect(decoded.createdAt.isUtc, isTrue);
     expect(decoded.status, FileStatus.ready);
+    expect(decoded.uploadedBy, 'admin-uid');
   });
 
   test('an unrecognised status degrades to processing rather than throwing', () {

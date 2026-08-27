@@ -22,6 +22,7 @@ class FileSummary {
     required this.chunkCount,
     required this.status,
     required this.createdAt,
+    this.uploadedBy = '',
     this.error,
   });
 
@@ -31,6 +32,10 @@ class FileSummary {
   final int chunkCount;
   final FileStatus status;
   final DateTime createdAt;
+
+  /// Uid of the admin who uploaded this. Provenance only — the corpus is
+  /// shared, so this never gates who may read the file.
+  final String uploadedBy;
 
   /// Populated only when [status] is [FileStatus.failed].
   final String? error;
@@ -42,6 +47,7 @@ class FileSummary {
         chunkCount: (json['chunkCount'] as num?)?.toInt() ?? 0,
         status: FileStatus.parse(json['status'] as String?),
         createdAt: DateTime.parse(json['createdAt'] as String).toUtc(),
+        uploadedBy: json['uploadedBy'] as String? ?? '',
         error: json['error'] as String?,
       );
 
@@ -52,6 +58,7 @@ class FileSummary {
         'chunkCount': chunkCount,
         'status': status.name,
         'createdAt': createdAt.toUtc().toIso8601String(),
+        if (uploadedBy.isNotEmpty) 'uploadedBy': uploadedBy,
         if (error != null) 'error': error,
       };
 }

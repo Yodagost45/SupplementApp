@@ -6,8 +6,8 @@ import 'vector_store.dart';
 
 /// Chroma-backed [VectorStore].
 ///
-/// **Chroma has no row-level security.** Isolation between users is entirely
-/// the `userId` metadata filter, which [_where] builds on every call.
+/// The corpus is shared, so reads are unfiltered. Write authorisation lives in
+/// `requireAdmin` on the routes, not here — see [VectorStore] for why.
 class ChromaStore implements VectorStore {
   ChromaStore({
     required Uri baseUrl,
@@ -66,10 +66,10 @@ class ChromaStore implements VectorStore {
   /// as text the document no longer contains.
   @override
   Future<void> replaceFile({
-    required String userId,
     required String fileId,
     required String fileName,
     required int fileBytes,
+    required String uploadedBy,
     required List<Chunk> chunks,
     required List<List<double>> embeddings,
     required DateTime ingestedAt,
@@ -79,7 +79,7 @@ class ChromaStore implements VectorStore {
     }
 
     final target = await collection();
-    await deleteFile(userId: userId, fileId: fileId);
+    await deleteFile(fileId);
     if (chunks.isEmpty) return;
 
     final timestamp = ingestedAt.toUtc().toIso8601String();
@@ -90,9 +90,9 @@ class ChromaStore implements VectorStore {
       metadatas: [
         for (final chunk in chunks)
           {
-            'userId': userId,
             'fileId': fileId,
             'fileName': fileName,
+            'uploadedBy': uploadedBy,
             // Repeated on every chunk so /files can be rebuilt from metadata
             // alone. Chroma metadata is flat key-value, so there is nowhere
             // per-file to put it.
@@ -107,24 +107,25 @@ class ChromaStore implements VectorStore {
   }
 
   @override
-  Future<void> deleteFile({required String userId, required String fileId}) async {
+  Future<void> deleteFile(String fileId) async {
     final target = await collection();
-    await target.delete(where: _where(userId, fileId: fileId));
+    await target.delete(where: _fileFilter(fileId: fileId)!);
   }
 
-  /// Nearest chunks to [embedding] among documents owned by [userId].
+  /// Nearest chunks to [embedding] across the whole corpus.
   @override
   Future<List<RetrievedChunk>> search({
-    required String userId,
     required List<double> embedding,
     int nResults = 8,
     List<String>? fileIds,
   }) async {
     final target = await collection();
+    final filter = _fileFilter(fileIds: fileIds);
     final response = await target.query(
       queryEmbeddings: [embedding],
       nResults: nResults,
-      where: _where(userId, fileIds: fileIds),
+      // Null rather than an empty map: Chroma rejects `where: {}`.
+      where: filter,
     );
 
     // Results are nested one level per query embedding; we always send one.
@@ -147,16 +148,16 @@ class ChromaStore implements VectorStore {
   }
 
   @override
-  Future<List<FileSummary>> listFiles(String userId) async {
-    final files = await _scanFiles(_where(userId));
+  Future<List<FileSummary>> listFiles() async {
+    final files = await _scanFiles(null);
     // Newest first — the order a file picker wants.
     files.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return files;
   }
 
   @override
-  Future<FileSummary?> findFile({required String userId, required String fileId}) async {
-    final files = await _scanFiles(_where(userId, fileId: fileId));
+  Future<FileSummary?> findFile(String fileId) async {
+    final files = await _scanFiles(_fileFilter(fileId: fileId));
     return files.isEmpty ? null : files.first;
   }
 
@@ -173,7 +174,7 @@ class ChromaStore implements VectorStore {
   static const maxScannedChunks = 20000;
 
   /// Rebuilds file records by folding over the chunk metadata matching [where].
-  Future<List<FileSummary>> _scanFiles(Map<String, dynamic> where) async {
+  Future<List<FileSummary>> _scanFiles(Map<String, dynamic>? where) async {
     final target = await collection();
     final accumulators = <String, _FileAccumulator>{};
 
@@ -208,29 +209,20 @@ class ChromaStore implements VectorStore {
   /// chunks in place instead of duplicating them.
   static String chunkId(String fileId, int chunkIndex) => '$fileId#$chunkIndex';
 
-  /// Chroma requires an explicit `$and` once there is more than one condition;
-  /// a bare two-key map is not a conjunction to it.
-  static Map<String, dynamic> _where(
-    String userId, {
-    String? fileId,
-    List<String>? fileIds,
-  }) {
-    final conditions = <Map<String, dynamic>>[
-      {
-        'userId': {r'$eq': userId},
-      },
-    ];
+  /// Narrows to specific files. Null means the whole corpus, which is the
+  /// normal case now that documents are shared rather than owned.
+  static Map<String, dynamic>? _fileFilter({String? fileId, List<String>? fileIds}) {
     if (fileId != null) {
-      conditions.add({
+      return {
         'fileId': {r'$eq': fileId},
-      });
+      };
     }
     if (fileIds != null && fileIds.isNotEmpty) {
-      conditions.add({
+      return {
         'fileId': {r'$in': fileIds},
-      });
+      };
     }
-    return conditions.length == 1 ? conditions.single : {r'$and': conditions};
+    return null;
   }
 
   static List<dynamic> _firstRow(Object? nested) {
@@ -260,6 +252,7 @@ class _FileAccumulator {
 
   final String fileId;
   String fileName = 'untitled';
+  String uploadedBy = '';
   int fileBytes = 0;
   int chunkCount = 0;
   DateTime? ingestedAt;
@@ -269,6 +262,9 @@ class _FileAccumulator {
 
     final name = metadata['fileName']?.toString();
     if (name != null && name.isNotEmpty) fileName = name;
+
+    final uploader = metadata['uploadedBy']?.toString();
+    if (uploader != null && uploader.isNotEmpty) uploadedBy = uploader;
 
     // Absent on chunks written before fileBytes was recorded; re-ingesting
     // the file fills it in.
@@ -286,6 +282,7 @@ class _FileAccumulator {
   FileSummary build() => FileSummary(
         fileId: fileId,
         fileName: fileName,
+        uploadedBy: uploadedBy,
         bytes: fileBytes,
         chunkCount: chunkCount,
         // A file is only ever visible here once its chunks are written, so

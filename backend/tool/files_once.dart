@@ -12,7 +12,7 @@ import 'package:rag_backend/rag_backend.dart';
 import 'package:rag_contracts/rag_contracts.dart';
 import 'package:shelf/shelf.dart';
 
-const devUserId = 'dev-smoke-test';
+const devAdminUid = 'dev-smoke-test';
 
 Future<void> main(List<String> args) async {
   final config = AppConfig.fromEnv(Env.load(path: '.env'));
@@ -28,7 +28,7 @@ Future<void> main(List<String> args) async {
   Request request(String method, String path) => Request(
         method,
         Uri.parse('http://localhost$path'),
-        context: {'uid': devUserId},
+        context: {'uid': devAdminUid},
       );
 
   Future<FileListResponse> show(String label) async {
@@ -48,14 +48,6 @@ Future<void> main(List<String> args) async {
   }
 
   await show('GET /files');
-
-  // Prove the tenant filter on the read path too.
-  final other = await list(request('GET', '/files').change(context: {'uid': 'someone-else'}));
-  final otherFiles = FileListResponse.fromJson(
-    jsonDecode(await other.readAsString()) as Map<String, dynamic>,
-  );
-  stdout.writeln('\nanother uid sees ${otherFiles.files.length} files '
-      '(${otherFiles.files.isEmpty ? 'correct' : 'LEAK'})');
 
   final deleteIndex = args.indexOf('--delete');
   if (deleteIndex < 0 || deleteIndex + 1 >= args.length) {

@@ -15,16 +15,16 @@ class RecordingStore implements VectorStore {
 
   @override
   Future<void> replaceFile({
-    required String userId,
     required String fileId,
     required String fileName,
     required int fileBytes,
+    required String uploadedBy,
     required List<Chunk> chunks,
     required List<List<double>> embeddings,
     required DateTime ingestedAt,
   }) async {
     writes.add({
-      'userId': userId,
+      'uploadedBy': uploadedBy,
       'fileId': fileId,
       'fileName': fileName,
       'fileBytes': fileBytes,
@@ -35,13 +35,12 @@ class RecordingStore implements VectorStore {
   }
 
   @override
-  Future<void> deleteFile({required String userId, required String fileId}) async {
+  Future<void> deleteFile(String fileId) async {
     deletes.add(fileId);
   }
 
   @override
   Future<List<RetrievedChunk>> search({
-    required String userId,
     required List<double> embedding,
     int nResults = 8,
     List<String>? fileIds,
@@ -50,10 +49,10 @@ class RecordingStore implements VectorStore {
 
 
   @override
-  Future<List<FileSummary>> listFiles(String userId) async => const [];
+  Future<List<FileSummary>> listFiles() async => const [];
 
   @override
-  Future<FileSummary?> findFile({required String userId, required String fileId}) async => null;
+  Future<FileSummary?> findFile(String fileId) async => null;
 
   @override
   Future<void> ping() async {}
@@ -145,7 +144,7 @@ void main() {
 
     expect(store.writes, hasLength(1));
     final write = store.writes.single;
-    expect(write['userId'], 'user-1');
+    expect(write['uploadedBy'], 'user-1');
     expect(write['fileName'], 'supplements.md');
     expect((write['chunks'] as List), hasLength(body['chunkCount']));
     expect((write['embeddings'] as List), hasLength(body['chunkCount']));
@@ -166,7 +165,7 @@ void main() {
     expect(embedded, [for (final chunk in chunks) chunk.text]);
   });
 
-  test('the same user and file name always yield the same id', () async {
+  test('the same file name always yields the same id', () async {
     // This is what makes a re-upload replace rather than duplicate.
     await handler(multipartRequest(fieldName: 'file', fileName: 'a.md', content: 'first'));
     await handler(multipartRequest(fieldName: 'file', fileName: 'a.md', content: 'rewritten'));
@@ -174,21 +173,25 @@ void main() {
     expect(store.writes[0]['fileId'], store.writes[1]['fileId']);
   });
 
-  test('different users get different ids for the same file name', () async {
+  test('the id ignores which admin uploaded it', () async {
+    // The corpus is shared: Magnesium.txt is one canonical document, so two
+    // admins uploading the same name must collide rather than fork.
     await handler(multipartRequest(
       fieldName: 'file',
       fileName: 'a.md',
       content: 'mine',
-      uid: 'user-1',
+      uid: 'admin-1',
     ));
     await handler(multipartRequest(
       fieldName: 'file',
       fileName: 'a.md',
       content: 'theirs',
-      uid: 'user-2',
+      uid: 'admin-2',
     ));
 
-    expect(store.writes[0]['fileId'], isNot(store.writes[1]['fileId']));
+    expect(store.writes[0]['fileId'], store.writes[1]['fileId']);
+    expect(store.writes[0]['uploadedBy'], 'admin-1');
+    expect(store.writes[1]['uploadedBy'], 'admin-2');
   });
 
   group('rejections', () {

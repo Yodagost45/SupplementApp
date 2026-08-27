@@ -5,6 +5,7 @@
 library;
 
 export 'src/auth/firebase_token_verifier.dart';
+export 'src/chat/agent_loop.dart';
 export 'src/chat/anthropic_client.dart';
 export 'src/chat/prompt.dart';
 export 'src/config.dart';
@@ -16,8 +17,9 @@ export 'src/middleware/cors.dart';
 export 'src/middleware/error_handler.dart';
 export 'src/responses.dart';
 export 'src/router.dart';
-export 'src/routes/chat.dart';
 export 'src/routes/files.dart';
+export 'src/routes/me.dart';
+export 'src/routes/recommend.dart';
 export 'src/routes/ingest.dart';
 export 'src/storage/chroma_store.dart';
 export 'src/storage/vector_store.dart';

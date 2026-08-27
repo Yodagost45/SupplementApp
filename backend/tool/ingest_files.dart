@@ -15,7 +15,8 @@ import 'package:rag_backend/rag_backend.dart';
 import 'package:rag_contracts/rag_contracts.dart';
 import 'package:shelf/shelf.dart';
 
-const devUserId = 'dev-smoke-test';
+/// Stands in for the admin uid `requireAdmin` would have checked.
+const devAdminUid = 'dev-smoke-test';
 const boundary = 'devsmokeboundary';
 
 Future<void> main(List<String> args) async {
@@ -53,7 +54,7 @@ Future<void> main(List<String> args) async {
 
   stdout.writeln('chroma     : ${config.chromaUrl} (${config.chromaCollection})');
   stdout.writeln('embeddings : ${config.voyageModel} @ ${config.embeddingDimension}d');
-  stdout.writeln('uid        : $devUserId\n');
+  stdout.writeln('uploaded by: $devAdminUid\n');
 
   final handler = ingestHandler(
     voyage: voyage,
@@ -118,7 +119,7 @@ Future<void> main(List<String> args) async {
   for (final question in questions) {
     await Future<void>.delayed(pace);
     final embedding = await voyage.embedQuery(question);
-    final hits = await store.search(userId: devUserId, embedding: embedding, nResults: 3);
+    final hits = await store.search(embedding: embedding, nResults: 3);
 
     stdout.writeln('\nQ: $question');
     if (hits.isEmpty) {
@@ -134,19 +135,15 @@ Future<void> main(List<String> args) async {
     }
   }
 
-  // Isolation check against live data: another user must see none of this.
-  final probe = await voyage.embedQuery('creatine');
-  final leaked = await store.search(userId: 'someone-else', embedding: probe, nResults: 20);
-  stdout.writeln(
-    '\nisolation  : a different uid sees ${leaked.length} of these chunks '
-    '(${leaked.isEmpty ? 'correct' : 'LEAK'})',
-  );
+  // The corpus is shared, so there is no per-user read scoping left to
+  // check. What matters now is that only admins can write, which lives in
+  // requireAdmin and is covered by test/admin_test.dart.
 
   if (clean) {
     for (final entry in ingested.entries) {
-      await store.deleteFile(userId: devUserId, fileId: entry.value);
+      await store.deleteFile(entry.value);
     }
-    stdout.writeln('cleaned up : removed ${ingested.length} files for $devUserId');
+    stdout.writeln('cleaned up : removed ${ingested.length} files');
   } else {
     stdout.writeln('\nLeft in place. Re-run with --clean to remove them.');
   }
@@ -189,6 +186,6 @@ Request _multipart(String fileName, List<int> bytes) {
     headers: {'content-type': 'multipart/form-data; boundary=$boundary'},
     body: [...head, ...bytes, ...tail],
     // Stands in for what requireAuth would have attached.
-    context: {'uid': devUserId},
+    context: {'uid': devAdminUid},
   );
 }

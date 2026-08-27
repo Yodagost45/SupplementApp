@@ -31,45 +31,53 @@ class RetrievedChunk {
       );
 }
 
-/// Storage for embedded document chunks.
+/// Storage for the shared corpus of embedded document chunks.
 ///
-/// Every method takes a `userId` and no method accepts a filter expression.
-/// That is deliberate: the backing store has no row-level security, so tenant
-/// isolation is a filter the implementation builds itself and a caller cannot
-/// forget, weaken, or omit.
+/// **There is one corpus, readable by every signed-in user.** Documents are
+/// curated by admins, not owned by the people who search them, so no method
+/// here takes a caller identity and reads are unfiltered by design.
+///
+/// That moves the safety property rather than removing it: it used to be
+/// "a search cannot see another user's documents", enforced by a metadata
+/// filter no caller could omit. It is now "an ordinary user cannot change what
+/// everyone's recommendations are grounded in", enforced by `requireAdmin` on
+/// every route that reaches [replaceFile] or [deleteFile]. The write path is
+/// where the check has to be, because the read path no longer has anything to
+/// separate.
 abstract interface class VectorStore {
   /// Replaces every stored chunk of [fileId] with [chunks].
+  ///
+  /// [uploadedBy] is recorded as provenance only — it never affects who may
+  /// read the file afterwards.
   Future<void> replaceFile({
-    required String userId,
     required String fileId,
     required String fileName,
     required int fileBytes,
+    required String uploadedBy,
     required List<Chunk> chunks,
     required List<List<double>> embeddings,
     required DateTime ingestedAt,
   });
 
-  /// Removes every chunk of [fileId] owned by [userId].
-  Future<void> deleteFile({required String userId, required String fileId});
+  /// Removes every chunk of [fileId].
+  Future<void> deleteFile(String fileId);
 
-  /// Every file [userId] has ingested, newest first.
-  ///
-  /// Reconstructed from chunk metadata — there is no separate file table, so
-  /// a file exists exactly as long as its chunks do and the two can never
-  /// disagree.
-  Future<List<FileSummary>> listFiles(String userId);
-
-  /// One file, or null if [userId] does not have a file with that id.
-  Future<FileSummary?> findFile({required String userId, required String fileId});
-
-  /// Nearest chunks to [embedding] among documents owned by [userId],
-  /// optionally narrowed to [fileIds].
+  /// Nearest chunks to [embedding] across the whole corpus, optionally
+  /// narrowed to [fileIds].
   Future<List<RetrievedChunk>> search({
-    required String userId,
     required List<double> embedding,
     int nResults,
     List<String>? fileIds,
   });
+
+  /// Every document in the corpus, newest first.
+  ///
+  /// Reconstructed from chunk metadata — there is no separate file table, so a
+  /// file exists exactly as long as its chunks do and the two cannot disagree.
+  Future<List<FileSummary>> listFiles();
+
+  /// One document, or null if the corpus has no file with that id.
+  Future<FileSummary?> findFile(String fileId);
 
   /// Throws if the store is unreachable.
   Future<void> ping();

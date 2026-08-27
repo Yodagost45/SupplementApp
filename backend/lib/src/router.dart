@@ -9,9 +9,10 @@ import 'middleware/auth.dart';
 import 'middleware/cors.dart';
 import 'middleware/error_handler.dart';
 import 'responses.dart';
-import 'routes/chat.dart';
 import 'routes/files.dart';
 import 'routes/ingest.dart';
+import 'routes/me.dart';
+import 'routes/recommend.dart';
 import 'storage/vector_store.dart';
 
 /// Builds the full request pipeline.
@@ -19,6 +20,9 @@ import 'storage/vector_store.dart';
 /// Middleware order matters: CORS must run before auth so preflight `OPTIONS`
 /// (which carries no Authorization header) is answered rather than rejected,
 /// and the error handler must wrap everything that can throw.
+///
+/// Routes fall into three tiers — public, signed-in, and admin — and the
+/// corpus-writing routes are the ones that must land in the last of them.
 Handler createHandler({
   required AppConfig config,
   required FirebaseTokenVerifier verifier,
@@ -28,39 +32,55 @@ Handler createHandler({
 }) {
   final routes = Cascade()
       .add(_publicRoutes(config, store).call)
-      .add(_protectedRoutes(
-        config: config,
-        verifier: verifier,
-        anthropic: anthropic,
-        voyage: voyage,
-        store: store,
-      ))
+      .add(_signedInRoutes(config: config, anthropic: anthropic, voyage: voyage, store: store))
+      .add(_adminRoutes(config: config, voyage: voyage, store: store))
       .handler;
 
   return const Pipeline()
       .addMiddleware(logRequests())
       .addMiddleware(errorHandler())
       .addMiddleware(corsMiddleware(allowedOrigins: config.allowedOrigins))
+      .addMiddleware(requireAuthExceptPublic(verifier))
       .addHandler(routes);
 }
+
+/// Applies [requireAuth] to everything except the public routes.
+///
+/// A single auth pass in front of the cascade, rather than one per tier, so a
+/// route added to the wrong tier still cannot end up unauthenticated.
+Middleware requireAuthExceptPublic(FirebaseTokenVerifier verifier) {
+  final authenticate = requireAuth(verifier);
+  return (Handler inner) {
+    final authenticated = authenticate(inner);
+    return (Request request) {
+      final path = '/${request.url.path}';
+      if (_publicPaths.contains(path) || request.method == 'OPTIONS') {
+        return inner(request);
+      }
+      return authenticated(request);
+    };
+  };
+}
+
+const _publicPaths = {'/health'};
 
 Router _publicRoutes(AppConfig config, VectorStore store) {
   return Router()
     ..get('/health', (Request request) async {
       // Report Chroma rather than assume it: a backend that is up while its
-      // vector store is not looks healthy right until the first ingest.
+      // vector store is not looks healthy right until the first request.
       String chromaStatus;
       try {
         await store.ping();
         chromaStatus = 'ok';
-      } catch (e) {
+      } catch (_) {
         chromaStatus = 'unreachable';
       }
 
       return jsonResponse(chromaStatus == 'ok' ? 200 : 503, {
         'status': chromaStatus == 'ok' ? 'ok' : 'degraded',
         'service': 'rag_backend',
-        'version': '0.1.0',
+        'version': '0.2.0',
         'firebaseProjectId': config.firebaseProjectId,
         'chroma': {
           'url': config.chromaUrl.toString(),
@@ -72,37 +92,53 @@ Router _publicRoutes(AppConfig config, VectorStore store) {
           'dimension': config.embeddingDimension,
         },
         'chat': {'model': config.anthropicModel},
+        'adminCount': config.adminUids.length,
         'routes': {
-          'POST /ingest': 'ready',
-          'POST /chat': 'ready',
-          'GET /files': 'ready',
-          'DELETE /files/<fileId>': 'ready',
+          'GET /me': 'signed-in',
+          'POST /recommend': 'signed-in',
+          'POST /ingest': 'admin',
+          'GET /files': 'admin',
+          'DELETE /files/<fileId>': 'admin',
         },
       });
     });
 }
 
-Handler _protectedRoutes({
+/// Routes any signed-in user may reach.
+Handler _signedInRoutes({
   required AppConfig config,
-  required FirebaseTokenVerifier verifier,
   required AnthropicClient anthropic,
+  required VoyageClient voyage,
+  required VectorStore store,
+}) {
+  return (Router()
+        ..get('/me', meHandler(adminUids: config.adminUids))
+        ..post(
+          '/recommend',
+          recommendHandler(anthropic: anthropic, voyage: voyage, store: store),
+        ))
+      .call;
+}
+
+/// Routes that write to the shared corpus.
+///
+/// Everything here changes what every user's recommendations are grounded in,
+/// which is why the whole tier sits behind [requireAdmin] rather than each
+/// handler checking for itself.
+Handler _adminRoutes({
+  required AppConfig config,
   required VoyageClient voyage,
   required VectorStore store,
 }) {
   final router = Router(notFoundHandler: _notFound)
     ..post(
       '/ingest',
-      ingestHandler(
-        voyage: voyage,
-        store: store,
-        maxUploadBytes: config.maxUploadBytes,
-      ),
+      ingestHandler(voyage: voyage, store: store, maxUploadBytes: config.maxUploadBytes),
     )
-    ..post('/chat', chatHandler(anthropic: anthropic, voyage: voyage, store: store))
     ..get('/files', listFilesHandler(store: store))
     ..delete('/files/<fileId>', deleteFileHandler(store: store));
 
-  return const Pipeline().addMiddleware(requireAuth(verifier)).addHandler(router.call);
+  return const Pipeline().addMiddleware(requireAdmin(config.adminUids)).addHandler(router.call);
 }
 
 Response _notFound(Request request) => errorResponse(
