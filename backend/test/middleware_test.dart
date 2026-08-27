@@ -59,6 +59,20 @@ void main() {
       expect(response.headers['access-control-allow-origin'], isNull);
     });
 
+    test('a port wildcard admits a random dev-server port', () async {
+      final dev = corsMiddleware(allowedOrigins: ['http://localhost:*'])
+          .call((_) => Response.ok('{}'));
+      final response = await dev(
+        Request(
+          'GET',
+          Uri.parse('http://localhost/me'),
+          headers: {'origin': 'http://localhost:60916'},
+        ),
+      );
+
+      expect(response.headers['access-control-allow-origin'], 'http://localhost:60916');
+    });
+
     test('"*" echoes any origin', () async {
       final any = corsMiddleware(allowedOrigins: ['*']).call((_) => Response.ok('{}'));
       final response = await any(
@@ -70,6 +84,46 @@ void main() {
       );
 
       expect(response.headers['access-control-allow-origin'], 'http://anything.test');
+    });
+  });
+
+  group('originMatches', () {
+    test('exact origins match', () {
+      expect(originMatches('http://localhost:3000', 'http://localhost:3000'), isTrue);
+      expect(originMatches('http://localhost:3000', 'http://localhost:3001'), isFalse);
+    });
+
+    test('"*" matches anything', () {
+      expect(originMatches('*', 'https://anything.example'), isTrue);
+    });
+
+    test('a port wildcard matches any port on that host', () {
+      // flutter run -d chrome picks a new random port every run, so no fixed
+      // list can cover local development.
+      for (final port in [3000, 5000, 60916, 65535]) {
+        expect(originMatches('http://localhost:*', 'http://localhost:$port'), isTrue);
+      }
+    });
+
+    test('a port wildcard does not match a lookalike host', () {
+      // The bug a naive prefix match would introduce: "http://localhost:*"
+      // must not accept a completely different origin that merely starts the
+      // same way.
+      for (final origin in [
+        'http://localhost.attacker.example',
+        'http://localhost:3000.attacker.example',
+        'http://localhost:evil',
+        'http://localhost:',
+        'http://localhost:0',
+        'http://localhost:99999',
+        'https://localhost:3000',
+      ]) {
+        expect(
+          originMatches('http://localhost:*', origin),
+          isFalse,
+          reason: '"$origin" must not match',
+        );
+      }
     });
   });
 
