@@ -143,6 +143,9 @@ curl -s http://localhost:8080/files -H "Authorization: Bearer $ID_TOKEN"
 curl -s -X DELETE http://localhost:8080/files/<fileId> -H "Authorization: Bearer $ID_TOKEN"
 ```
 
+The documents themselves live in [corpus/](corpus/) — see the note there for
+how to load them and what makes a document work well.
+
 Only UTF-8 `.txt` and `.md` are accepted; anything else gets a `415` naming
 what works. PDF is not implemented — Dart has no lightweight extractor, so it
 needs a deliberate decision rather than a quiet dependency.
@@ -251,7 +254,7 @@ These drive the real handlers against real services with a synthetic uid, so
 they need no Firebase ID token. Auth is the only layer they skip.
 
 ```bash
-dart run tool/ingest_files.dart ../*.txt   # ingest, then probe retrieval
+dart run tool/ingest_files.dart               # ingest corpus/, then probe retrieval
 dart run tool/files_once.dart              # list the corpus; --delete <id>
 dart run tool/recommend_once.dart          # one questionnaire, end to end
 ```

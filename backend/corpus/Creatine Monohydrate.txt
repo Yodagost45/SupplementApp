@@ -1,0 +1,101 @@
+﻿A. Basic identity
+Supplement name: Creatine monohydrate.
+Category: Ergogenic / performance supplement; naturally occurring creatine compound used as a
+dietary supplement.
+Common synonyms / related terms: Creatine, CrM, phosphocreatine system support.
+MVP status: Included
+ 
+B. Main use cases
+Primary health goals supported:
+• Strength, Power, High intensity performance
+• Muscle Mass growth when paired with resistance training
+• Recovery
+• Healthy aging/ muscle retention with resistance training
+Secondary health goals supported:
+• Cognitive and memory benefits
+ 
+Best-fit populations:
+• People doing resistance training or high intensity activities
+• Aging population concerned about muscle retention
+• Adults trying to improve muscle growth, strength, or training capacity
+• People with lower dietary intakes such as vegans, vegetarians
+ 
+C. Evidence section
+Evidence grade (overall):
+Tier 1 (Strong) for exercise performance, strength, and lean-mass support.
+Evidence confidence by outcome:
+    • Strength gains - Tier 1. Meta analysis shows significant difference among 14 different studies in strength gains when supplementing creatine compared to placebo/control groups. This data was found across all the studies age groups from young adults (19-23) to middle aged and elderly (49-69). It also showed that creatine supplementation paired with moderate-to-high intensity training produces more substantial muscle strength gains compared to moderate-to-low intensity regimens.
+    • Muscle mass growth / body composition change- Tier 1. Meta analysis of the current data suggests that creatine supplementation promotes a small increase in skeletal muscle hypertrophy in both the upper and lower body musculature when combined with a regimented RT program. Another meta analysis showed that creatine supplementation combined with resistance training increased fat-free mass by 1.14 kg compared to resistance training alone. Additionally, creatine supplementation reduced the body-fat percentage by 0.88% and body-fat mass by 0.73 kg more than resistance training alone. Some of the evidence does show that the lean mass increase may be due to increased total body water and so the actual increase in lean muscle mass is not completely clear.
+    • Recovery - Tier 1 Meta analysis has shown that creatine supplementation may enhance recovery from intense exercise and possibly provide synergistic benefits during the post-injury rehabilitation period. There are DB randomised PCTs that have shown significant improvements in muscle soreness, maximum voluntary contraction post exercise, and muscle fatigue. This study was done on 40 subjects between the ages of 20 and 50 male and female. 
+    • Muscle/strength retention in aging population - Tier 1 In the most recent meta-analysis, Chilibeck et al. showed a significantly greater increase in lean tissue mass (1.37 kg) and upper- and lower-body maximal strength in aging adults (n = 721; 57–70 years of age) who supplemented with creatine during resistance training (7–52 weeks) compared to placebo during resistance training. Creatine supplementation during resistance training appears to be an effective intervention for increasing aging muscle mass, strength and functional physical performance. Results across studies without resistance training provide equivocal evidence that creatine supplementation, independent of resistance training, improves some measures of muscle and physical performance in aging adults.
+    • Cognitive and memory support - Tier 2 A 2024 systematic review and meta-analysis of 16 RCTs (492 participants) found creatine monohydrate supplementation had a significant positive effect on memory and attention time in adults. However, when this same meta-analysis was submitted to EFSA in support of a cognitive-function health claim, the panel found it had pooled multiple related cognitive tests from the same studies as though they were independent outcomes — inflating the effective sample size — and concluded no firm conclusions could be drawn from it. A separate meta-analysis focused specifically on memory found the benefit was strongest in older adults (66–76 years), with less clear evidence of a comparable effect in younger, healthy adults — which is most of this app's user base. Bottom line: a genuine and mechanistically plausible signal, but not yet strong enough to sit alongside the strength/performance evidence, and the population that benefits most (older adults) may not match who's asking for it.
+Plain-English evidence summary (2–4 sentences):
+Creatine Monohydrate is one of the most studied supplements on the market. There are hundreds if not thousands of studies out there to draw information from which is why there is such a plethora of systematic reviews and meta analysis. The benefits with the most agreed upon results are for strength gains, high intensity power and sprinting performance, and muscle retention in older populations. There may be benefits for other markers of recovery, muscle growth/body composition change and cognitive/memory effects but further research is required. Overall due to the impressive safety profile this is a low risk supplement that most people could benefit from taking.
+ 
+Best evidence source type found:
+• Meta-analysis - yes
+• Systematic review - yes
+• RCTs - yes
+ 
+Key evidence notes:
+Studies have been completed on a wide variety of the population. There have been many studies that show clinically meaningful benefits. There are still some areas in which the evidence is mixed and will require further research. A large proportion of the studies were carried out on health population, not just limited to those in deficiency states or people with health conditions.
+ 
+Main evidence sources:
+    • Longobardi, I. et al. (2025) A short review of the most common safety concerns regarding creatine ingestion. Frontiers in Nutrition 12, 1682746. [pmc.ncbi.nlm.nih.gov]
+    • Gray, S. (2026) Creatine Supplementation in Adolescence – Harmful Substance or Useful Supplement? British Society of Lifestyle Medicine. [bslm.org.uk]
+    • Chen, S.M. et al. (2025) Creatine promotes endometriosis progression by inducing M2 polarization of peritoneal macrophages. Reproduction 169(3). [pubmed.ncbi.nlm.nih.gov]
+    • Zhang, H. et al. (2025) Effects of creatine supplementation on muscle strength gains—a meta-analysis and systematic review. PeerJ 13, e20380. [pmc.ncbi.nlm.nih.gov]
+    • Burke, R. et al. (2023) The Effects of Creatine Supplementation Combined with Resistance Training on Regional Measures of Muscle Hypertrophy: A Systematic Review with Meta-Analysis. Nutrients 15(9). [pmc.ncbi.nlm.nih.gov]
+    • Desai, I. et al. (2024) The Effect of Creatine Supplementation on Resistance Training-Based Changes to Body Composition: A Systematic Review and Meta-analysis. Journal of Strength and Conditioning Research 38(10), 1813–1821. [pubmed.ncbi.nlm.nih.gov]
+    • Wax, B. et al. (2021) Creatine for Exercise and Sports Performance, with Recovery Considerations for Healthy Populations. Nutrients 13(6). [pmc.ncbi.nlm.nih.gov]
+    • Yamaguchi, S. et al. (2025) The Effects of Creatine Monohydrate Supplementation on Recovery from Eccentric Exercise-Induced Muscle Damage: A Double-Blind, Randomized, Placebo-Controlled Trial Considering Sex and Age Differences. Nutrients 17(11). [pmc.ncbi.nlm.nih.gov]
+    • Chilibeck, P.D. et al. (2017) Effect of creatine supplementation during resistance training on lean tissue mass and muscular strength in older adults: a meta-analysis. Open Access Journal of Sports Medicine 8, 213–226. [pmc.ncbi.nlm.nih.gov]
+    • Candow, D.G. et al. (2019) Effectiveness of Creatine Supplementation on Aging Muscle and Bone: Focus on Falls Prevention and Inflammation. Journal of Clinical Medicine 8(4). [pmc.ncbi.nlm.nih.gov]
+    • Xu, C. et al. (2024) The effects of creatine supplementation on cognitive function in adults: a systematic review and meta-analysis. Frontiers in Nutrition 11, 1424972. [pmc.ncbi.nlm.nih.gov]
+    • Bonilla, D.A. et al. (2024) The power of creatine plus resistance training for healthy aging: enhancing physical vitality and cognitive function. Frontiers in Physiology 15, 1496544. [pmc.ncbi.nlm.nih.gov]
+    • Fernández-Landa, J. et al. (2023) Effects of Creatine Monohydrate on Endurance Performance in a Trained Population: A Systematic Review and Meta-analysis. Sports Medicine 53(5), 1017–1027. [pubmed.ncbi.nlm.nih.gov]
+ 
+D. Dosing / use
+Typical studied dose range: Standard suggested dose is between 3-5g a day but studies have
+shown it has been well tolerated up to a dose of 30g/day. Supplementation protocols often include a
+loading phase with 20g/day to be taken over 4 doses for 5 days to fully saturate ones creatine stores.
+A 3-5g/day maintenance dose is then suggested. Higher doses may be recommended for larger
+individuals and those looking to gain the cognitive benefits.
+Minimum effective dose suggested by human evidence: 3g/day
+Usual duration studied: Study length varies but long term studies of over 10 years have been conducted.
+Timing guidance: Some studies have shown a benefit to muscle growth when taken directly pre or post work out
+but there is limited evidence.
+Food-first alternatives: Creatine is naturally obtained from foods such as red meat and seafood, and the body also
+synthesizes creatine from amino acids.
+ 
+E. Safety
+Common side effects: None reported - creatine supplementation is generally well tolerated. A meta-analysis of 1,113 articles, which included 685 clinical trials on humans identified and analyzed for reported adverse events and side effects, showed no significant multivariate difference among the 49 side effects evaluated (p = 0.340), no significant difference in the total frequency of side effects reported among participants (PLA 4.21%, Cr 4.60%, p = 0.828), and no significant differences in any of the other side effects evaluated, including markers of renal function and health.
+Less common / important adverse effects: Some reports of GI agitation or muscle cramping. Water retention (creatine draws water into muscle cells) is common but cosmetic/comfort-related rather than a safety concern.
+There is no credible evidence linking creatine to hair loss. Only one small 2009 trial ever reported a DHT increase with creatine use, and this hasn't been replicated. A 2025 12-week RCT found no significant differences in DHT, DHT-to-testosterone ratio, or any hair growth parameters (density, follicular count, hair thickness) between creatine and placebo groups, providing the first direct evidence against the hair-loss claim.
+Upper-limit / excess risk notes: Upper limit is not established; studies have found it generally well tolerated up to a dose of 30g/day. Subjects with kidney disease should be recommended to talk to their doctor before supplementing. Creatine supplementation is known to raise serum creatinine independent of actual kidney function (it's a byproduct of creatine metabolism), so standard creatinine-based kidney tests can look artificially worse in supplement users even when filtration is normal - this is a monitoring/interpretation issue rather than evidence of harm. Current evidence shows no adverse effect on kidney function in healthy individuals; people with pre-existing kidney conditions should be monitored using non-creatinine-based biomarkers if they choose to supplement, and evidence in this population remains limited.
+Pregnancy / breastfeeding:
+    • Avoid / refer out - not due to demonstrated harm, but because safety evidence is lacking specifically for pregnant/breastfeeding women.
+Age restriction:
+    • Adults only due to app scope, no evidence of harm in adolescents.
+Contraindications / strong cautions:
+    • Kidney disease
+Medication interaction risk:
+    • None known / low
+Interaction notes: No clinically significant medication interactions are established. Caffeine is worth an educational (not safety) note: some research suggests high caffeine intake may blunt creatine's ergogenic effect, so users reporting high caffeine intake could be shown an informational note rather than a warning.
+ 
+F. App logic
+Absolute exclusion triggers: Kidney disease; pregnant or breastfeeding (both already covered by the app's global exclusion flags).
+Caution triggers: None specific — creatine's safety profile is unusually clean relative to other entries so far. No caution-tier logic needed beyond the global flags.
+Questionnaire flags that increase relevance:
+    • High exercise load, particularly resistance/weight training or hybrid training
+    • Goal = exercise performance
+    • Goal = memory/cognition (surface as a supporting suggestion only - see AI explanation snippet)
+    • Vegan / vegetarian (lower dietary creatine intake, since it's mainly found in meat and fish)
+Questionnaire flags that reduce relevance:
+    • Already taking this supplement
+    • Exercise type = purely slow cardio with no resistance component (weaker evidence base for this population)
+    • High-risk kidney condition flag
+AI explanation snippet:
+"Creatine was suggested because your training includes resistance or high-intensity work, where it has some of the strongest evidence of any supplement for improving strength and lean muscle mass. It's also being studied for memory and cognitive support, though that evidence is less settled — the main supporting study has a flagged statistical issue, and the clearest benefits so far are in older adults rather than younger, healthy adults - so it's worth treating as a secondary bonus rather than the main reason to take it."
+User-facing caution snippet:
+"Creatine is one of the most well-studied and safest supplements available, and is generally well tolerated even long-term. It's not suitable if you have kidney disease or are pregnant/breastfeeding. Some people notice mild water retention or stomach upset, especially at higher doses — splitting doses across the day can help. There's no credible evidence linking creatine to hair loss."

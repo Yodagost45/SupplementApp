@@ -4,7 +4,8 @@
 // synthetic uid so it does not need a Firebase ID token. Auth is the one layer
 // this skips; it is covered by test/middleware_test.dart and by curl.
 //
-//   dart run tool/ingest_files.dart ../*.txt
+//   dart run tool/ingest_files.dart              # everything in corpus/
+//   dart run tool/ingest_files.dart <file|dir>…
 //
 // Everything it writes belongs to the uid below, so it never mixes with a real
 // user's documents. Pass --clean to delete them again afterwards.
@@ -21,9 +22,11 @@ const boundary = 'devsmokeboundary';
 
 Future<void> main(List<String> args) async {
   final clean = args.contains('--clean');
-  final paths = _positional(args);
+  final paths = resolveInputs(_positional(args));
   if (paths.isEmpty) {
-    stderr.writeln('usage: dart run tool/ingest_files.dart [--clean] <file>...');
+    stderr.writeln('No documents found.\n'
+        'usage: dart run tool/ingest_files.dart [--clean] [--pace <s>] [<file|dir>...]\n'
+        '       with no paths, ingests every .txt/.md in $defaultCorpusDir/');
     exitCode = 64;
     return;
   }
@@ -149,6 +152,81 @@ Future<void> main(List<String> args) async {
   }
 
   voyage.close();
+}
+
+/// Where the seed documents live, relative to the backend package root.
+const defaultCorpusDir = 'corpus';
+
+const _documentExtensions = {'.txt', '.md', '.markdown', '.text'};
+
+/// Turns whatever the user typed into a concrete list of files.
+///
+/// Accepts directories, plain paths, and glob-ish arguments, and falls back to
+/// the whole corpus when given nothing. Doing the expansion here rather than
+/// relying on the shell is what makes the documented command work everywhere:
+/// bash expands `corpus/*.txt` before Dart sees it, PowerShell passes the
+/// literal string through to the process, so a glob-based instruction silently
+/// works on one machine and not another.
+List<String> resolveInputs(List<String> arguments) {
+  final inputs = arguments.isEmpty ? const [defaultCorpusDir] : arguments;
+  final resolved = <String>[];
+
+  for (final input in inputs) {
+    // Globs are checked first: on Windows `*` is an invalid path character, so
+    // Directory('corpus/*.txt').existsSync() throws rather than returning
+    // false.
+    if (input.contains('*')) {
+      resolved.addAll(_expandGlob(input));
+    } else if (Directory(input).existsSync()) {
+      resolved.addAll(_documentsIn(Directory(input)));
+    } else {
+      resolved.add(input);
+    }
+  }
+
+  resolved.sort();
+  return resolved;
+}
+
+Iterable<String> _documentsIn(Directory directory) => directory
+    .listSync()
+    .whereType<File>()
+    .map((file) => file.path)
+    .where(_looksLikeDocument)
+    .where(_isCorpusContent);
+
+/// Excludes documentation *about* the corpus from the corpus itself.
+///
+/// A README sitting beside the source documents is prose about file ids and
+/// ingest commands; indexed, it becomes retrievable material the model can
+/// cite in a supplement recommendation. Named explicitly rather than passed as
+/// a path, it still ingests — this only affects scanning a directory.
+bool _isCorpusContent(String path) =>
+    !path.split(RegExp(r'[/\\]')).last.toLowerCase().startsWith('readme.');
+
+/// Expands a single `dir/pattern` glob against the filesystem. Only `*` is
+/// supported, which is all a shell-typed argument realistically contains.
+Iterable<String> _expandGlob(String pattern) {
+  final separator = pattern.lastIndexOf(RegExp(r'[/\\]'));
+  final directory = Directory(separator < 0 ? '.' : pattern.substring(0, separator));
+  if (!directory.existsSync()) return const [];
+
+  final name = separator < 0 ? pattern : pattern.substring(separator + 1);
+  final regex = RegExp(
+    '^${name.split('*').map(RegExp.escape).join('.*')}\$',
+    caseSensitive: false,
+  );
+
+  return directory
+      .listSync()
+      .whereType<File>()
+      .where((file) => regex.hasMatch(file.uri.pathSegments.last))
+      .map((file) => file.path);
+}
+
+bool _looksLikeDocument(String path) {
+  final dot = path.lastIndexOf('.');
+  return dot >= 0 && _documentExtensions.contains(path.substring(dot).toLowerCase());
 }
 
 /// Reads `--name value` from the argument list.

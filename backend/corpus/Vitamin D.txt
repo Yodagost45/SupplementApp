@@ -1,0 +1,86 @@
+﻿A. Basic identity
+Supplement name: Vitamin D (Calciferol)
+Common synonyms : Calciferol; cholecalciferol (D3); ergocalciferol (D2); "the sunshine vitamin"; 25(OH)D / calcidiol.
+Category: Vitamin (fat soluble)
+Common forms: D2 (ergocalciferol, plant/yeast-derived), D3 (cholecalciferol, typically lanolin-derived; lichen-derived vegan D3 also available).
+MVP status: Included
+ 
+B. Main use cases
+Primary health goals supported:
+    • Bone health (deficiency correction, rickets/osteomalacia prevention)
+    • Immune support (modest, mainly in deficient individuals)
+    • General health / nutritional insurance for low sun-exposure lifestyles
+ 
+Secondary health goals supported: Mood/stress (weak, inconsistent), muscle function in deficient older adults
+ 
+Best-fit populations:
+    • People with limited sun exposure (indoor lifestyles, northern latitudes, winter months, religious/cultural dress covering skin)
+    • People with darker skin (reduced cutaneous synthesis)
+    • Older adults (reduced synthesis capacity, more time indoors)
+    • Vegans/vegetarians (fewer natural dietary sources)
+    • People with obesity or history of gastric bypass (lower circulating 25(OH)D, sequestration in fat tissue)
+    • People with fat-malabsorption conditions (celiac, Crohn's, ulcerative colitis, cystic fibrosis, some liver disease)
+    • Pregnant/breastfeeding people at standard RDA doses (see safety note below — this is a case where the app's usual pregnancy exclusion logic likely needs an exception)
+ 
+C. Evidence section
+Evidence grade (overall): Tier 1 for correcting deficiency and supporting bone mineralization; Tier 2–4 for most other commonly marketed claims, which should be scored per outcome rather than blanket-labelled.
+ 
+Evidence confidence by outcome:
+    • Deficiency correction / rickets-osteomalacia prevention: Tier 1 - well established, not seriously disputed.
+    • Bone health in vitamin D-replete adults (fracture/fall prevention): Tier 3/4 - USPSTF and multiple meta-analyses found no consistent benefit; the large VITAL trial (25,871 adults, 5.3 yrs, 2,000 IU/day) found no reduction in total, hip, or nonvertebral fractures, since most participants were already replete. Meta analysis have shown no effect of vitamin-D3 supplementation versus placebo on bone mineral density between baseline and a 2 year follow up.
+    • Immune support / respiratory infection: Tier 2 - individual-participant-data meta-analysis (Martineau et al., BMJ 2017, and follow-up analyses) found supplementation modestly reduced acute respiratory infection risk (NNT ≈33), with the clearest benefit in people who were deficient at baseline and on daily (not bolus) dosing. Other meta analysis showed conflicting results but overall suggested that vitamin D supplementation modestly affects the immune response. There is strong mechanistic evidence for the role of vitamin D in immune support and regulation but more clinical trials are needed to show consistent clinical evidence.
+    • Mood/depression: Tier 3 - Mood/depression: Tier 2/3 — NIH ODS and most large RCTs (including VITAL, n=18,353) found no benefit for prevention or treatment of depression in the general population. However, Wang, Su & Liu (2025, Frontiers in Psychiatry) pooled 20 RCTs (n not stated in aggregate; mixed populations including depressed patients, postpartum women, and people with comorbid illness such as dialysis/UC/TB) and found an overall SMD of −0.36 (95% CI −0.52 to −0.20, p<0.00001) - a small-to-moderate, statistically significant reduction in depressive symptoms. The BDI-specific subgroup (7 studies) also reached significance: MD −1.45 (95% CI −2.69 to −0.22, p=0.02), though this was driven almost entirely by trials lasting over a year (MD −1.06, p<0.0001. Trials under a year showed no significant effect (MD −1.90, 95% CI −7.89 to 4.09, p=0.53). Three of six scale-specific subgroups (DASS, EPDS, HAMD) were not significant, and the significant PHQ-9 result (MD −2.07, p=0.02) fell short of the threshold usually considered clinically meaningful. Heterogeneity was very high (I²=83–93% depending on outcome) and Egger's test indicated likely publication bias (p<0.001). Other 2024–2025 dose-response meta-analyses report similar modest effects, concentrated in people with existing depressive symptoms, longer supplementation duration, and/or higher doses (≥2,800 IU/day).
+    • Cancer mortality: Tier 2 - meta-analyses of RCTs consistently show no reduction in cancer incidence but a modest reduction in cancer mortality (~12–13%); effect not seen for incidence.
+    • All-cause mortality: Tier 3 Mixed - a 2019 meta-analysis (50 trials, 74,655 participants) found no overall association (RR 0.98), though trials with >3 years follow-up showed a small benefit (RR 0.94). A 2014 Cochrane review had found a reduction; more recent data has weakened that conclusion.
+ 
+Plain-English evidence summary (2–4 sentences):
+Vitamin D reliably corrects deficiency and supports bone/calcium metabolism — this is the one use case with genuinely strong evidence. Almost every other popular claim (mood, immunity, heart health, diabetes, weight, general anti-aging) has real observational associations with low vitamin D status, but clinical trials that actually supplement people (especially those who aren't deficient) mostly come back flat. The honest framing for users: if you're likely low, correcting it matters; if you're already replete, more probably won't do much.
+ 
+Best evidence source type found:
+NIH ODS Health Professional Fact Sheet (aggregates DRI report, USPSTF reviews, VITAL trial, multiple meta-analyses); BMJ/Lancet Diabetes & Endocrinology meta-analyses on respiratory infection
+ 
+Key evidence notes:
+Most trial populations were already vitamin D–sufficient at baseline, which likely explains many null results - benefit is concentrated in people who start out deficient.
+UK biobank data showed that Asian (n=4297/8000, 53.7%) and black (n=2459/7046, 34.9%) participants had a higher proportion of vitamin D deficiency than white participants (n=50 920/422 907, 12%). During spring and winter, the proportion of vitamin D deficiency was higher across the UK and higher in the north than in the south. Male sex, abnormal body mass index, non-white ethnic backgrounds, smoking and being more socioeconomically deprived were associated with higher odds of vitamin D deficiency. 
+ 
+Main evidence sources:
+    • Institute of Medicine/NASEM, Dietary Reference Intakes for Calcium and Vitamin D (2010)
+    • NIH Office of Dietary Supplements, Vitamin D — Health Professional Fact Sheet https://ods.od.nih.gov/factsheets/VitaminD-HealthProfessional/
+    • Martineau, A.R. et al. (2017) Vitamin D supplementation to prevent acute respiratory tract infections: systematic review and meta-analysis of individual participant data. BMJ 356, i6583.
+    • Manson, J.E. et al. (2022) VITAL trial ancillary analysis on fracture risk, NEJM.
+    • Demay, M.B. et al. (2024) Vitamin D for the Prevention of Disease: An Endocrine Society Clinical Practice Guideline. J Clin Endocrinol Metab 109(8), 1907–1947.
+ 
+D. Dosing / use
+Typical studied dose range: 400–2,000 IU/day (10–50 mcg) in most RCTs; some trials used weekly or annual bolus doses up to 500,000 IU/year — bolus dosing generally performed worse than daily dosing for most outcomes. Minimum effective dose suggested by human evidence: RDA of 600 IU/day (15 mcg) for most adults 1–70 years; 800 IU/day (20 mcg) for adults over 70. Usual duration studied: Trials range from weeks to over 5 years; VITAL trial followed participants for a median of 5.3 years. Timing guidance: Best taken with a meal containing some fat — absorption is enhanced by dietary fat, though some absorption occurs even without it. Form-specific notes: D3 (cholecalciferol) raises and sustains serum 25(OH)D more effectively than D2 (ergocalciferol), even though both are well absorbed and equally effective at curing rickets. Vegans should look for lichen-derived D3 rather than D2, or confirm sourcing with the manufacturer. Food-first alternatives: Fatty fish (salmon, trout, mackerel), cod liver oil, egg yolks, UV-exposed mushrooms, fortified milk/plant milks/cereals. Naturally occurring dietary sources are limited — fortified foods and sun exposure do most of the work for most people. 5–30 minutes of midday sun on the face/arms/legs a few times a week is generally sufficient for people with lighter skin; darker-skinned and older individuals need more.
+ 
+E. Safety
+Common side effects: None at recommended intakes. Less common / important adverse effects: At excessive intakes — hypercalcemia, hypercalciuria, nausea, vomiting, muscle weakness, loss of appetite, dehydration, kidney stones. Upper-limit / excess risk notes: Tolerable Upper Intake Level (UL) is 4,000 IU/day (100 mcg) for adults 9+ (lower for infants/young children — see NIH ODS table). Toxicity is almost always due to supplement misuse/manufacturing error rather than diet or sun exposure. FNB also cautions that even intakes below the UL may carry some long-term risk, and recommends avoiding serum 25(OH)D above ~125–150 nmol/L (50–60 ng/mL). Pregnancy / breastfeeding: Allowed at standard RDA doses (600 IU/day) — this is a notable exception to the app's default pregnancy/breastfeeding exclusion rule. UK and US guidance both specifically recommend standard-dose vitamin D during pregnancy and lactation. Recommend the app show educational content and standard-dose guidance rather than blocking entirely, while still avoiding high-dose/bolus recommendations for this group. Age restriction: Safe across the lifespan at age-appropriate RDA/UL; infants require pediatric dosing (400 IU/day per AAP for breastfed infants).
+Contraindications / strong cautions:
+    • Hypercalcemia (any cause)
+    • Sarcoidosis and other granulomatous diseases (risk of unregulated extrarenal conversion to active form, causing hypercalcemia)
+    • Hyperparathyroidism
+    • History of kidney stones (particularly when combined with calcium supplementation)
+    • Kidney disease (impaired activation of vitamin D; medical supervision needed) Medication interaction risk: Moderate caution Interaction notes:
+    • Orlistat (weight-loss drug) reduces absorption of vitamin D from food/supplements.
+    • Statins (atorvastatin, lovastatin, simvastatin) — vitamin D may reduce their potency via shared metabolizing enzymes; statins may also reduce endogenous vitamin D synthesis.
+    • Corticosteroids (e.g., prednisone) impair vitamin D metabolism and calcium absorption.
+    • Thiazide diuretics combined with vitamin D supplements can raise hypercalcemia risk, especially in older adults or those with reduced kidney function.
+F. App logic
+Absolute exclusion triggers: Hypercalcemia (any cause); sarcoidosis or other granulomatous disease (risk of unregulated conversion to active vitamin D, causing hypercalcemia). Note: hyperparathyroidism and kidney disease are already covered by the app's global "diagnosed endocrine disorders" and "kidney disease" exclusion flags, so no duplicate logic is needed there - this entry just needs the two conditions above added as vitamin D–specific exclusions, since they aren't part of the global list.
+Caution triggers: History of kidney stones, particularly if the user is also taking or considering calcium supplements; concurrent use of thiazide diuretics (raises hypercalcemia risk, especially combined with older age or reduced kidney function); concurrent use of statins, corticosteroids, or orlistat — show an educational interaction note (timing/monitoring) rather than blocking.
+Special logic note: unlike most supplements in this database, vitamin D should be exempted from the app's default pregnancy/breastfeeding exclusion rule at standard RDA doses (600 IU/day), per UK and US guidance both actively recommending it in this group. The exclusion should still apply to any higher-dose or bolus-dose suggestion for pregnant/breastfeeding users - this needs to be a dose-conditional exception rather than a blanket allow, so it's worth flagging to whoever builds the recommendation engine as a special case rather than assuming the standard pregnancy-flag logic will handle it correctly.
+Questionnaire flags that increase relevance:
+    • Winter fatigue / seasonal energy drop
+    • Low sun exposure (indoor lifestyle, northern latitude, shift work, religious/cultural dress covering skin)
+    • Darker skin tone
+    • Older age
+    • Vegan / vegetarian
+    • Obesity or history of gastric bypass
+    • Diagnosed gut/malabsorption condition (coeliac, Crohn's, UC, cystic fibrosis)
+    • Low dietary intake of oily fish/fortified foods
+    • Winter season at time of questionnaire (UK-relevant given latitude)
+Questionnaire flags that reduce relevance: Already taking this supplement; high regular sun exposure / mostly outdoor lifestyle; recent blood test showing normal/replete vitamin D status. Note: the generic template flags "high exercise load," "high caffeine," and "frequent cramps" aren't relevant drivers for vitamin D specifically — worth leaving those unticked here rather than ticking them by default from the template, since they don't reflect this supplement's actual evidence base.
+AI explanation snippet:
+"Vitamin D was suggested based on your [low sun exposure / winter fatigue / diet / skin tone / age], which are linked to a higher chance of low vitamin D status. If you're likely deficient, correcting it has strong evidence behind it for bone and immune health. If your levels are already normal, the evidence for extra benefit is much weaker — so this is worth checking with a blood test if you're unsure."
+User-facing caution snippet:
+"Vitamin D is safe for almost everyone at standard doses, including during pregnancy and breastfeeding. It's not suitable at high doses if you have a history of high calcium levels, sarcoidosis, or kidney stones, and it's worth checking with a doctor if you're on thiazide diuretics, statins, or corticosteroids, since these can interact with how your body handles vitamin D and calcium. Very high doses over long periods can cause harm, so stick to labelled amounts unless a doctor has advised otherwise."

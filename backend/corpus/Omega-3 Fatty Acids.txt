@@ -1,0 +1,81 @@
+﻿A. Basic identity
+Supplement name: Omega-3 fatty acids (EPA/DHA)
+Common synonyms/aliases: Fish oil, marine omega-3s, n-3 PUFAs
+Category: Fatty acid
+Common forms: Fish oil (natural triglyceride, ethyl ester, re-esterified triglyceride), krill oil (phospholipid), cod liver oil, algal oil (vegetarian/vegan)
+MVP status: Included
+ 
+B. Main use cases
+Primary health goals supported: Cardiovascular support, anxiety and depression, brain health, recovery
+Secondary health goals supported: Eye health, joint comfort (as adjunct)
+Best-fit populations: General adults, people with low dietary fish intake, vegans/vegetarians (algal oil), people with elevated triglycerides (under medical guidance)
+ 
+C. Evidence section
+Evidence grade (overall): Tier 1 – Strong (for general cardiovascular support / correcting low intake); Tier 3 – Weak (for cognition, mood, joint pain in healthy adults)
+Omega-3s, particularly EPA and DHA, have the strongest and most consistent evidence base of any fatty acid supplement, but the strength of that evidence varies a lot by outcome and by baseline risk - benefits are clearest in people with low dietary intake or existing cardiovascular disease, and much weaker in healthy people already eating enough fish.
+Evidence confidence by outcome:
+    • Triglycerides - Tier 1. Consistent, dose-dependent lowering across many trials; one of the most reliable effects in the whole omega-3 literature.
+    • Cardiovascular disease, secondary prevention (existing CVD/high risk) - Tier 1. A 2025 meta-analysis of 42 studies (176,253 participants) found significant reductions in CV mortality, CV disease, coronary heart disease, MI, and revascularisation. Also found a significant increase in atrial fibrillation and GI adverse events, so benefit is real but comes with trade-offs.
+    • Cardiovascular disease, primary prevention (healthy adults) - Tier 3. High-certainty Cochrane evidence (Abdelhamid et al. 2018/2020, pooling dozens of RCTs) found long-chain omega-3 supplementation makes little or no meaningful difference to all-cause mortality or major cardiovascular events in this population. Individual large trials (VITAL, ASCEND) showed some benefit on secondary outcomes like fatal MI, but the pooled, GRADE-assessed evidence is the stronger source and points to no meaningful benefit for primary prevention.
+    • Pregnancy, preterm birth risk - Tier 1. Cochrane review (high-quality evidence, 70 RCTs, ~20,000 women) found long-chain omega-3s reduced preterm birth risk by 11% and early preterm birth by 42%, confirmed by later analyses. Flag for safety logic - pregnancy is otherwise a hard-exclusion population, but this is a notable exception worth handling carefully.
+    • Cognition, mild cognitive impairment - Tier 2. Some trial signal of benefit (attention, processing speed, immediate recall), not yet consistent across studies.
+    • Cognition, healthy adults with no impairment — Tier 3. Dose-response meta-analysis found improvements in attention and perceptual speed, but GRADE-rated low-to-moderate certainty. Large RCTs in cognitively healthy adults found no significant benefit overall.
+    • Mood/depression - Tier 3. Observational studies show association, but Cochrane review found the supplementation effect wasn't clinically significant.
+    • Rheumatoid arthritis / joint inflammation, as adjunct - Tier 3. Inconsistent across trials; effect where present is mainly reduced NSAID use rather than pain reduction itself.
+    • Age-related macular degeneration - Tier 3/4. AREDS2 trial and Cochrane review found no additional benefit from adding EPA/DHA. Evidence leans toward "doesn't help" rather than just "unclear."
+    • Cancer prevention, general - Tier 4. Large RCT (VITAL) found no effect on cancer incidence or mortality; observational signals for breast/colorectal cancer haven't held up in trials. Not appropriate to recommend for this purpose.
+ 
+Plain-English evidence summary (2–4 sentences):
+Omega-3s reliably lower triglycerides and help people who already have cardiovascular disease - that's the strongest, most consistent part of the evidence base. For a generally healthy person hoping it will prevent a first heart attack, boost memory broadly, lift mood, or ease joints, the evidence is much weaker or actively contradicted by good-quality studies. One specific memory domain (primary/working memory) has a promising recent high-certainty finding, but it's from a single 2025 study that disagrees with earlier reviews, so it's not yet a settled claim.
+ 
+Best evidence source type found:
+Cochrane reviews, large RCTs (VITAL, ASCEND, REDUCE-IT, STRENGTH), dose-response meta-analyses, NIH ODS fact sheet
+ 
+Key evidence notes:
+• What population was studied?
+• Was the effect clinically meaningful?
+• Was the evidence mixed?
+• Was the evidence limited to deficiency states or special populations?
+Main evidence sources:
+Triglycerides:
+    • Skulas-Ray et al., dose-response meta-analysis, J Am Heart Assoc 2023 (86 studies)
+    • Abdelhamid et al., Cochrane Database Syst Rev 2020, CD003177
+    • Zhang et al. 2025, Food Science & Nutrition (23 RCTs, CHD patients)
+Cardiovascular disease:
+    • Mattumpuram et al. 2025, Clinical and Translational Discovery (42 studies, 176,253 participants)
+    • Abdelhamid et al., Cochrane Database Syst Rev 2018/2020, CD003177
+Pregnancy/preterm birth:
+    • Middleton et al., Cochrane Database Syst Rev 2018 (70 RCTs, ~20,000 women)
+Cognition/memory:
+    • Shahinfar et al. 2025, Scientific Reports (dose-response meta-analysis, 58 studies) — new, primary memory finding
+    • Cooper et al. 2015, J Psychopharmacol — earlier null finding, general population
+    • Balachandar et al. 2020, Eur J Clin Pharmacol — earlier null finding, age-related decline
+General reference: NIH ODS Omega-3 Fatty Acids Health Professional Fact Sheet: https://ods.od.nih.gov/factsheets/Omega3FattyAcids-HealthProfessional/
+ 
+D. Dosing / use
+Typical studied dose range: 250mg–4,000mg/day combined EPA+DHA depending on goal
+Minimum effective dose (general health): ~250–500mg/day EPA+DHA
+Effective dose for triglyceride-lowering: >2,000mg/day for meaningful reduction
+Effective dose range for primary memory (per 2025 study): 1,000–2,500mg/day showed the most consistent effects
+Usual duration studied: Weeks to several years (some trials 5+ years)
+Timing guidance: With food (improves absorption of the fat-soluble compound)
+Form-specific notes: Natural triglyceride, re-esterified triglyceride, and free fatty acid forms have somewhat higher bioavailability than ethyl esters; algal oil DHA bioavailability is equivalent to DHA from cooked salmon
+Food-first alternatives: Oily fish (salmon, mackerel, sardines, herring) 1–2x/week; flaxseed, chia seeds, walnuts for ALA (note: ALA-to-EPA/DHA conversion in the body is under 15%, relevant for vegan users relying on plant sources alone)
+ 
+E. Safety
+Common side effects: Fishy aftertaste, bad breath, mild GI upset, nausea, heartburn
+Less common/important adverse effects: Increased bleeding time at high doses (2–15g/day); slightly increased AFib risk with long-term high-dose use (4g/day) in people with or at high risk of cardiovascular disease
+Upper-limit/excess risk notes: No official UL; FDA considers up to 5g/day EPA+DHA from supplements safe
+Pregnancy/breastfeeding: Allowed — recommended, given the preterm-birth evidence above. DHA-rich, low-mercury sources preferred.
+Age restriction: None specific
+Contraindications/strong cautions: Bleeding disorders, anticoagulant use, upcoming surgery, existing cardiovascular disease (medically supervised at higher doses due to AFib risk)
+Medication interaction risk: Moderate caution — antiplatelet effects at high doses; may prolong clotting time with warfarin, though most research shows 3–6g/day doesn't significantly affect anticoagulant status. Monitor INR periodically if combined.
+ 
+F. App logic
+Absolute exclusion triggers: Active bleeding disorder without medical clearance; suggesting >3g/day to anyone on anticoagulants without a "check with doctor" gate
+Caution triggers: On blood thinners/anticoagulants → cap suggested dose, show medication-interaction warning; diagnosed heart condition → redirect to safety notice per existing red-flag rules
+Pregnancy exception note: Pregnancy is an absolute-exclusion trigger app-wide, but omega-3 has Tier 1 evidence specifically for pregnant women (preterm birth reduction). Recommend a documented exception here — show omega-3 as educational/food-first info even within the pregnancy-excluded pathway, rather than blanket-suppressing one of the best-evidenced findings for that population.
+Questionnaire flags that increase relevance: Low fish intake, vegan/vegetarian diet, elevated triglycerides/cardiovascular risk factors reported, pregnancy
+Questionnaire flags that reduce relevance: Already taking omega-3/fish oil, high regular oily fish consumption reported
+AI explanation snippet (draft): "Omega-3s are well-evidenced for lowering triglycerides and supporting people with existing heart conditions. Evidence for memory, mood, or preventing a first heart attack in otherwise healthy people is weaker and mixed."
+User-facing caution snippet (draft): "If you take blood thinners or have a heart condition, check with your doctor before starting omega-3 supplements, especially at higher doses."
