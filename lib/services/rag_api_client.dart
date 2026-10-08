@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 import 'package:rag_contracts/rag_contracts.dart';
 
+import '../models/question_response.dart';
 import 'streaming_http_client.dart';
 
 /// Where the backend lives. Override at build time:
@@ -148,13 +149,19 @@ class RagApiClient {
 
 /// Turns a questionnaire question and its answer into the wire type.
 ///
-/// The scale labels matter: a slider answer of "7" is directionless without
-/// them, and the backend renders them into the prompt. Firestore stores them
-/// as `left_text` and `right_text`.
-QuestionAnswer toQuestionAnswer(Map<String, dynamic> question, String answer) => QuestionAnswer(
-      question: question['question'] as String? ?? '',
-      questionType: question['question_type'] as String? ?? 'Text input',
-      answer: answer,
-      scaleLow: question['left_text'] as String?,
-      scaleHigh: question['right_text'] as String?,
-    );
+/// Each question type has context that is stored separately from the answer
+/// and is needed to read it: a slider's scale ends (`left_text`/`right_text`),
+/// a ranking's order, a number's unit. All of it has to travel, or the model
+/// receives something ambiguous — see [QuestionAnswer.describeAnswer].
+QuestionAnswer toQuestionAnswer(Map<String, dynamic> question, QuestionResponse response) {
+  final order = response.order;
+  return QuestionAnswer(
+    question: question['question'] as String? ?? '',
+    questionType: question['question_type'] as String? ?? 'Text input',
+    answer: response.asText,
+    scaleLow: question['left_text'] as String?,
+    scaleHigh: question['right_text'] as String?,
+    rankedAnswers: order == null ? null : List<String>.from(order),
+    unit: response.unit,
+  );
+}

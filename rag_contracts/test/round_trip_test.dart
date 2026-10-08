@@ -127,6 +127,53 @@ void main() {
       }
     });
 
+    test('a ranking keeps its order through a round trip', () {
+      // The order is the answer; a set would be a different claim.
+      const answer = QuestionAnswer(
+        question: 'Rank these',
+        questionType: 'Ranking',
+        answer: 'Sleep, Energy, Strength',
+        rankedAnswers: ['Sleep', 'Energy', 'Strength'],
+      );
+
+      final decoded = reencode(answer, QuestionAnswer.fromJson);
+
+      expect(decoded.rankedAnswers, ['Sleep', 'Energy', 'Strength']);
+      expect(
+        decoded.describeAnswer(),
+        'ranked most preferred first — 1. Sleep; 2. Energy; 3. Strength',
+      );
+    });
+
+    test('a number is meaningless without its unit, so the unit travels', () {
+      const cm = QuestionAnswer(
+        question: 'Height?',
+        questionType: 'Number',
+        answer: '180',
+        unit: 'cm',
+      );
+      const inches = QuestionAnswer(
+        question: 'Height?',
+        questionType: 'Number',
+        answer: '180',
+        unit: 'inches',
+      );
+
+      expect(reencode(cm, QuestionAnswer.fromJson).describeAnswer(), '180 cm');
+      expect(reencode(inches, QuestionAnswer.fromJson).describeAnswer(), '180 inches');
+      expect(cm.describeAnswer(), isNot(inches.describeAnswer()));
+    });
+
+    test('a date describes as stored', () {
+      const answer = QuestionAnswer(
+        question: 'Date of birth?',
+        questionType: 'Date',
+        answer: '1990/05/12',
+      );
+
+      expect(answer.describeAnswer(), '1990/05/12');
+    });
+
     test('survives a round trip with its scale intact', () {
       const answer = QuestionAnswer(
         question: 'Sleep?',

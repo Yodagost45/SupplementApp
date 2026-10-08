@@ -4,19 +4,11 @@ import 'package:firebase_ui_auth/firebase_ui_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:rag_contracts/rag_contracts.dart';
 
+import 'models/question_response.dart';
+import 'questions/question_widgets.dart';
 import 'screens/admin_files_screen.dart';
 import 'screens/recommendation_screen.dart';
 import 'services/rag_api_client.dart';
-
-const double kQuestionMaxWidth = 400.0;
-
-TextStyle? _questionTextStyle(BuildContext context) {
-  final base = Theme.of(context).textTheme.titleMedium;
-  return base?.copyWith(
-    fontWeight: FontWeight.bold,
-    fontSize: (base.fontSize ?? 16) + 3,
-  );
-}
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -243,7 +235,7 @@ class _FutureQuestionBuilderState extends State<FutureQuestionBuilder> {
 
   final String questionaire_ID;
   final ScrollController _scrollController = ScrollController();
-  final Map<String, String> _answers = <String, String>{};
+  final Map<String, QuestionResponse> _answers = <String, QuestionResponse>{};
   bool _isSubmitting = false;
   late final Future<List<Map<String, dynamic>>> _questionsFuture;
 
@@ -259,14 +251,11 @@ class _FutureQuestionBuilderState extends State<FutureQuestionBuilder> {
     super.dispose();
   }
 
-  void _setAnswer(String questionId, String answer) {
-    _answers[questionId] = answer;
+  void _setAnswer(String questionId, QuestionResponse response) {
+    _answers[questionId] = response;
   }
 
-  bool _isAnswered(String questionId) {
-    final answer = _answers[questionId];
-    return answer != null && answer.isNotEmpty;
-  }
+  bool _isAnswered(String questionId) => _answers[questionId]?.isAnswered ?? false;
 
   Future<void> _handleSubmit(List<Map<String, dynamic>> data) async {
     if (_isSubmitting) return;
@@ -312,7 +301,14 @@ class _FutureQuestionBuilderState extends State<FutureQuestionBuilder> {
         'questionaire_question_ID': questionId,
         'timestamp': FieldValue.serverTimestamp(),
         'user_ID': user.uid,
-        'user_answer': _answers[questionId],
+        // String, List<String> or num depending on the question type — a
+        // ranking is stored as an ordered array so the order survives.
+        'user_answer': _answers[questionId]?.value,
+        // Only Number carries a unit, and it is the unit that was on screen
+        // when the answer was given. Nothing is converted, so without this the
+        // number is ambiguous.
+        if (_answers[questionId]?.unit != null)
+          'user_answer_unit': _answers[questionId]!.unit,
       });
     }
 
@@ -333,7 +329,8 @@ class _FutureQuestionBuilderState extends State<FutureQuestionBuilder> {
                 for (final question in data)
                   toQuestionAnswer(
                     question,
-                    _answers[question['_question_id'] as String] ?? '',
+                    _answers[question['_question_id'] as String] ??
+                        QuestionResponse.empty,
                   ),
               ],
             ),
@@ -516,363 +513,6 @@ class _FutureQuestionBuilderState extends State<FutureQuestionBuilder> {
           ),
         );
       },
-    );
-  }
-}
-
-class QuestionWidget extends StatelessWidget {
-  QuestionWidget({super.key, required this.question, required this.onAnswerChanged});
-
-  final dynamic question;
-  final ValueChanged<String> onAnswerChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    if (question != null) {
-      String question_text = question!['question'];
-      String question_type = question!['question_type'];
-      List<String>? answer_array =
-          (question['answer_array'] as List?)?.cast<String>();
-      String? left_text = question!['left_text'];
-      String? right_text = question!['right_text'];
-
-      switch (question_type) {
-        case 'Radio':
-          if (answer_array != null) {
-            return RadioQuestionWidget(
-              question: question_text,
-              answer_array: answer_array,
-              onAnswerChanged: onAnswerChanged,
-            );
-          }
-
-        case 'Multiple choice':
-          if (answer_array != null) {
-            return MultipleChoiceQuestionWidget(
-              question: question_text,
-              answer_array: answer_array,
-              onAnswerChanged: onAnswerChanged,
-            );
-          }
-
-        case 'Text input':
-          return TextInputQuestionWidget(
-            question: question_text,
-            onAnswerChanged: onAnswerChanged,
-          );
-
-        case 'Slider':
-          if (left_text != null && right_text != null) {
-            return SliderQuestionWidget(
-              question: question_text,
-              left_text: left_text,
-              right_text: right_text,
-              onAnswerChanged: onAnswerChanged,
-            );
-          }
-      }
-    }
-
-    print('Error: invalid question type.');
-    return Scaffold(appBar: AppBar(title: Text('Invalid question type.')));
-  }
-}
-
-class RadioQuestionWidget extends StatefulWidget {
-  RadioQuestionWidget({
-    super.key,
-    required this.question,
-    required this.answer_array,
-    required this.onAnswerChanged,
-  });
-
-  final String question;
-  final List<String> answer_array;
-  final ValueChanged<String> onAnswerChanged;
-
-  @override
-  State<RadioQuestionWidget> createState() => _RadioQuestionWidgetState();
-}
-
-class _RadioQuestionWidgetState extends State<RadioQuestionWidget> {
-  String? _selected;
-
-  void _selectOption(String? option) {
-    if (option == _selected) return;
-    setState(() {
-      _selected = option;
-    });
-    widget.onAnswerChanged(option ?? '');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: kQuestionMaxWidth),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Text(
-                widget.question,
-                textAlign: TextAlign.center,
-                style: _questionTextStyle(context),
-              ),
-            ),
-            ...widget.answer_array.map((option) {
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _selectOption(option),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      Radio<String>(
-                        value: option,
-                        groupValue: _selected,
-                        splashRadius: 0,
-                        materialTapTargetSize:
-                            MaterialTapTargetSize.shrinkWrap,
-                        onChanged: _selectOption,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(option, textAlign: TextAlign.center),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class MultipleChoiceQuestionWidget extends StatefulWidget {
-  MultipleChoiceQuestionWidget({
-    super.key,
-    required this.question,
-    required this.answer_array,
-    required this.onAnswerChanged,
-  });
-
-  final String question;
-  final List<String> answer_array;
-  final ValueChanged<String> onAnswerChanged;
-
-  @override
-  State<MultipleChoiceQuestionWidget> createState() =>
-      _MultipleChoiceQuestionWidgetState();
-}
-
-class _MultipleChoiceQuestionWidgetState
-    extends State<MultipleChoiceQuestionWidget> {
-  final Set<String> _selected = <String>{};
-
-  void _toggleOption(String option) {
-    setState(() {
-      if (!_selected.add(option)) {
-        _selected.remove(option);
-      }
-    });
-    widget.onAnswerChanged(_selected.join('; '));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: kQuestionMaxWidth),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Text(
-                widget.question,
-                textAlign: TextAlign.center,
-                style: _questionTextStyle(context),
-              ),
-            ),
-            ...widget.answer_array.map((option) {
-              final isChecked = _selected.contains(option);
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _toggleOption(option),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      Checkbox(
-                        value: isChecked,
-                        splashRadius: 0,
-                        materialTapTargetSize:
-                            MaterialTapTargetSize.shrinkWrap,
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: BorderRadius.zero,
-                        ),
-                        onChanged: (_) => _toggleOption(option),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(option, textAlign: TextAlign.center),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class TextInputQuestionWidget extends StatefulWidget {
-  TextInputQuestionWidget({
-    super.key,
-    required this.question,
-    required this.onAnswerChanged,
-  });
-
-  final String question;
-  final ValueChanged<String> onAnswerChanged;
-
-  @override
-  State<TextInputQuestionWidget> createState() =>
-      _TextInputQuestionWidgetState();
-}
-
-class _TextInputQuestionWidgetState extends State<TextInputQuestionWidget> {
-  final TextEditingController _controller = TextEditingController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: kQuestionMaxWidth),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Text(
-                widget.question,
-                textAlign: TextAlign.center,
-                style: _questionTextStyle(context),
-              ),
-            ),
-            TextField(
-              controller: _controller,
-              onChanged: widget.onAnswerChanged,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                hintText: 'Type your answer here',
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class SliderQuestionWidget extends StatefulWidget {
-  SliderQuestionWidget({
-    super.key,
-    required this.question,
-    required this.left_text,
-    required this.right_text,
-    required this.onAnswerChanged,
-  });
-
-  final String question;
-  final String left_text;
-  final String right_text;
-  final ValueChanged<String> onAnswerChanged;
-
-  @override
-  State<SliderQuestionWidget> createState() => _SliderQuestionWidgetState();
-}
-
-class _SliderQuestionWidgetState extends State<SliderQuestionWidget> {
-  double _value = 50.0;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: kQuestionMaxWidth),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Text(
-                widget.question,
-                textAlign: TextAlign.center,
-                style: _questionTextStyle(context),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Flexible(
-                    child: Text(
-                      widget.left_text,
-                      textAlign: TextAlign.left,
-                    ),
-                  ),
-                  Flexible(
-                    child: Text(
-                      widget.right_text,
-                      textAlign: TextAlign.right,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Slider(
-                value: _value,
-                min: 0,
-                max: 100,
-                onChanged: (double newValue) {
-                  setState(() {
-                    _value = newValue;
-                  });
-                  widget.onAnswerChanged(newValue.toString());
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

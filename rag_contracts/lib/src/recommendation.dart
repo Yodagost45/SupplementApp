@@ -72,14 +72,18 @@ class QuestionAnswer {
     required this.answer,
     this.scaleLow,
     this.scaleHigh,
+    this.rankedAnswers,
+    this.unit,
   });
 
   final String question;
 
   /// Mirrors the `question_type` field in Firestore: `Radio`,
-  /// `Multiple choice`, `Text input` or `Slider`.
+  /// `Multiple choice`, `Text input`, `Slider`, `Date`, `Ranking` or `Number`.
   final String questionType;
 
+  /// Flat rendering of the answer. For a ranking this is the order joined with
+  /// commas, which is why [rankedAnswers] exists as well.
   final String answer;
 
   /// Slider end labels. Without these a slider answer is just a number with
@@ -87,13 +91,39 @@ class QuestionAnswer {
   final String? scaleLow;
   final String? scaleHigh;
 
+  /// A Ranking answer, most preferred first.
+  ///
+  /// Kept as a list rather than folded into [answer] because the order *is*
+  /// the answer: rendered as a bare comma-separated list it reads as an
+  /// unordered set of things the user picked, which is a different claim.
+  final List<String>? rankedAnswers;
+
+  /// The unit displayed when a Number answer was given.
+  ///
+  /// There is no conversion behind the toggle, so this is the only thing that
+  /// says whether "180" is a height in centimetres or in inches.
+  final String? unit;
+
   /// The answer rendered so it means something on its own.
   ///
-  /// A slider answer of "7" is unreadable without knowing what the ends of the
-  /// scale were: 7 out of 10 for "trouble sleeping" and 7 for "sleep quality"
-  /// point in opposite directions. Anything consuming an answer should go
-  /// through here rather than reading [answer] directly.
+  /// Anything consuming an answer should go through here rather than reading
+  /// [answer] directly — each question type has a way of being misread once
+  /// its context is stripped:
+  ///
+  /// - a slider "7" is directionless without its scale ends;
+  /// - a ranking read as a list looks like an unordered selection;
+  /// - a number without its unit could be either of two very different values.
   String describeAnswer() {
+    final ranked = rankedAnswers;
+    if (ranked != null && ranked.isNotEmpty) {
+      final ordered = [
+        for (var i = 0; i < ranked.length; i++) '${i + 1}. ${ranked[i]}',
+      ].join('; ');
+      return 'ranked most preferred first — $ordered';
+    }
+    if (unit != null && unit!.isNotEmpty) {
+      return '$answer $unit';
+    }
     if (questionType == 'Slider' && scaleLow != null && scaleHigh != null) {
       return '$answer on a scale from "$scaleLow" to "$scaleHigh"';
     }
@@ -106,6 +136,9 @@ class QuestionAnswer {
         answer: json['answer'] as String? ?? '',
         scaleLow: json['scaleLow'] as String?,
         scaleHigh: json['scaleHigh'] as String?,
+        rankedAnswers:
+            (json['rankedAnswers'] as List<dynamic>?)?.map((e) => '$e').toList(growable: false),
+        unit: json['unit'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -114,6 +147,8 @@ class QuestionAnswer {
         'answer': answer,
         if (scaleLow != null) 'scaleLow': scaleLow,
         if (scaleHigh != null) 'scaleHigh': scaleHigh,
+        if (rankedAnswers != null) 'rankedAnswers': rankedAnswers,
+        if (unit != null) 'unit': unit,
       };
 }
 

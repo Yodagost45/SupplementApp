@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:firebase_auth_flutterfire_ui/models/question_response.dart';
 import 'package:firebase_auth_flutterfire_ui/services/rag_api_client.dart';
 import 'package:firebase_auth_flutterfire_ui/services/streaming_http_client.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -285,19 +286,62 @@ void main() {
         'question_type': 'Slider',
         'left_text': 'Very poor',
         'right_text': 'Excellent',
-      }, '2');
+      }, const QuestionResponse.text('2'));
 
       expect(answer.questionType, 'Slider');
-      expect(answer.scaleLow, 'Very poor');
-      expect(answer.scaleHigh, 'Excellent');
       expect(answer.describeAnswer(), '2 on a scale from "Very poor" to "Excellent"');
+    });
+
+    test('a ranking keeps its order, not just its members', () {
+      // Flattened to a comma list this reads as an unordered selection, which
+      // is a different claim from a preference order.
+      final answer = toQuestionAnswer(
+        const {'question': 'Rank these', 'question_type': 'Ranking'},
+        QuestionResponse.ranking(const ['Sleep', 'Energy', 'Strength']),
+      );
+
+      expect(answer.rankedAnswers, ['Sleep', 'Energy', 'Strength']);
+      expect(
+        answer.describeAnswer(),
+        'ranked most preferred first — 1. Sleep; 2. Energy; 3. Strength',
+      );
+    });
+
+    test('a number carries the unit that was on screen', () {
+      // Nothing is converted behind the toggle, so 180 means two very
+      // different heights depending on this.
+      final answer = toQuestionAnswer(
+        const {'question': 'Height?', 'question_type': 'Number'},
+        const QuestionResponse.number(180, 'cm'),
+      );
+
+      expect(answer.unit, 'cm');
+      expect(answer.describeAnswer(), '180 cm');
+    });
+
+    test('the same number in the other unit describes differently', () {
+      final inches = toQuestionAnswer(
+        const {'question': 'Height?', 'question_type': 'Number'},
+        const QuestionResponse.number(180, 'inches'),
+      );
+
+      expect(inches.describeAnswer(), '180 inches');
+    });
+
+    test('a date passes through in YYYY/MM/DD', () {
+      final answer = toQuestionAnswer(
+        const {'question': 'Date of birth?', 'question_type': 'Date'},
+        const QuestionResponse.text('1990/05/12'),
+      );
+
+      expect(answer.describeAnswer(), '1990/05/12');
     });
 
     test('maps the other question types', () {
       final answer = toQuestionAnswer(const {
         'question': 'Which apply?',
         'question_type': 'Multiple choice',
-      }, 'Low energy, Cramps');
+      }, const QuestionResponse.text('Low energy, Cramps'));
 
       expect(answer.question, 'Which apply?');
       expect(answer.describeAnswer(), 'Low energy, Cramps');
@@ -305,11 +349,46 @@ void main() {
     });
 
     test('survives a question document missing its fields', () {
-      final answer = toQuestionAnswer(const {}, 'something');
+      final answer = toQuestionAnswer(const {}, const QuestionResponse.text('something'));
 
       expect(answer.question, '');
       expect(answer.questionType, 'Text input');
       expect(answer.answer, 'something');
+    });
+  });
+
+  group('QuestionResponse', () {
+    test('knows when it has been answered', () {
+      expect(QuestionResponse.empty.isAnswered, isFalse);
+      expect(const QuestionResponse.text('').isAnswered, isFalse);
+      expect(const QuestionResponse.text('   ').isAnswered, isFalse);
+      expect(const QuestionResponse.text('yes').isAnswered, isTrue);
+      expect(QuestionResponse.ranking(const []).isAnswered, isFalse);
+      expect(QuestionResponse.ranking(const ['a']).isAnswered, isTrue);
+      // Zero is a real answer, not an empty one.
+      expect(const QuestionResponse.number(0, 'cm').isAnswered, isTrue);
+    });
+
+    test('stores the shape Firestore should hold', () {
+      expect(const QuestionResponse.text('hi').value, 'hi');
+      expect(QuestionResponse.ranking(const ['a', 'b']).value, ['a', 'b']);
+      expect(const QuestionResponse.number(1.5, 'kg').value, 1.5);
+      expect(const QuestionResponse.number(1.5, 'kg').unit, 'kg');
+    });
+
+    test('asText excludes the unit so it is not rendered twice', () {
+      // The unit travels as its own field; including it here too produced
+      // "180 cm cm" once both were rendered.
+      const response = QuestionResponse.number(180, 'cm');
+
+      expect(response.asText, '180');
+      expect(response.display, '180 cm');
+    });
+
+    test('a ranking order is not modifiable through the response', () {
+      final response = QuestionResponse.ranking(['a', 'b']);
+
+      expect(() => response.order!.add('c'), throwsUnsupportedError);
     });
   });
 }
