@@ -91,6 +91,56 @@ class RagApiClient {
     _decode(response);
   }
 
+  /// Every questionnaire, by title. Admin only.
+  Future<QuestionnaireListResponse> listQuestionnaires() async {
+    final response = await _http.get(
+      baseUrl.resolve('/questionnaires'),
+      headers: await _headers(),
+    );
+    return QuestionnaireListResponse.fromJson(_decode(response));
+  }
+
+  /// One questionnaire with every question, ready to edit. Admin only.
+  Future<QuestionnaireDetail> getQuestionnaire(String id) async {
+    final response = await _http.get(
+      baseUrl.resolve('/questionnaires/${Uri.encodeComponent(id)}'),
+      headers: await _headers(),
+    );
+    return QuestionnaireDetail.fromJson(_decode(response));
+  }
+
+  /// Creates a questionnaire. Admin only.
+  Future<QuestionnaireDetail> createQuestionnaire(QuestionnaireDraft draft) async {
+    final response = await _http.post(
+      baseUrl.resolve('/questionnaires'),
+      headers: await _headers(json: true),
+      body: jsonEncode(draft.toJson()),
+    );
+    return QuestionnaireDetail.fromJson(_decode(response));
+  }
+
+  /// Replaces a questionnaire's title and questions. Admin only.
+  Future<QuestionnaireDetail> updateQuestionnaire(
+    String id,
+    QuestionnaireDraft draft,
+  ) async {
+    final response = await _http.put(
+      baseUrl.resolve('/questionnaires/${Uri.encodeComponent(id)}'),
+      headers: await _headers(json: true),
+      body: jsonEncode(draft.toJson()),
+    );
+    return QuestionnaireDetail.fromJson(_decode(response));
+  }
+
+  /// Removes a questionnaire. Answers already given to it are kept. Admin only.
+  Future<void> deleteQuestionnaire(String id) async {
+    final response = await _http.delete(
+      baseUrl.resolve('/questionnaires/${Uri.encodeComponent(id)}'),
+      headers: await _headers(),
+    );
+    _decode(response);
+  }
+
   /// Streams the analysis of a completed questionnaire.
   ///
   /// Runs for tens of seconds and emits progress along the way, so the caller

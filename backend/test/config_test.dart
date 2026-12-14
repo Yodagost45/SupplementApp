@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:rag_backend/rag_backend.dart';
 import 'package:test/test.dart';
 
@@ -79,6 +82,61 @@ CHROMA_TOKEN=
           ),
         ),
       );
+    });
+  });
+
+  group('GOOGLE_APPLICATION_CREDENTIALS', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('config_test'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    Env envWith(String? keyFile) => Env({
+          'FIREBASE_PROJECT_ID': 'my-project',
+          'ANTHROPIC_API_KEY': 'sk-ant-123',
+          'VOYAGE_API_KEY': 'pa-123',
+          'ALLOWED_ORIGINS': 'http://localhost:3000',
+          'GOOGLE_APPLICATION_CREDENTIALS': ?keyFile,
+        });
+
+    String writeKey(Map<String, Object?> json) {
+      final file = File('${dir.path}/key.json')..writeAsStringSync(jsonEncode(json));
+      return file.path;
+    }
+
+    Matcher problemContaining(String text) => throwsA(
+          isA<ConfigException>().having((e) => e.problems.single, 'problem', contains(text)),
+        );
+
+    final validKey = {
+      'type': 'service_account',
+      'project_id': 'my-project',
+      'client_email': 'svc@my-project.iam.gserviceaccount.com',
+      'private_key': '-----BEGIN PRIVATE KEY-----\n...',
+    };
+
+    test('is optional', () {
+      expect(AppConfig.fromEnv(envWith(null)).firestoreCredentialsFile, isNull);
+    });
+
+    test('accepts a service-account key for the configured project', () {
+      final path = writeKey(validKey);
+      expect(AppConfig.fromEnv(envWith(path)).firestoreCredentialsFile, path);
+    });
+
+    test('rejects a path that does not exist', () {
+      expect(() => AppConfig.fromEnv(envWith('${dir.path}/nope.json')),
+          problemContaining('does not exist'));
+    });
+
+    test('rejects a file that is not a service-account key', () {
+      expect(() => AppConfig.fromEnv(envWith(writeKey({'type': 'authorized_user'}))),
+          problemContaining('not a service-account key'));
+    });
+
+    test('rejects a key for a different project', () {
+      // Would otherwise write questionnaires somewhere the app never reads.
+      final path = writeKey({...validKey, 'project_id': 'other-project'});
+      expect(() => AppConfig.fromEnv(envWith(path)), problemContaining('other-project'));
     });
   });
 }

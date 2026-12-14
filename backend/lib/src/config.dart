@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 /// Thrown at boot when configuration is incomplete. Lists *every* problem at
@@ -87,6 +88,7 @@ class AppConfig {
     required this.adminUids,
     required this.allowedOrigins,
     required this.port,
+    this.firestoreCredentialsFile,
   });
 
   final String firebaseProjectId;
@@ -111,10 +113,8 @@ class AppConfig {
   /// Uids permitted to write to the shared corpus.
   ///
   /// Admin status lives here rather than in the ID token because Firebase
-  /// custom claims cannot be set from Dart — there is no Admin SDK — and a
-  /// Firestore lookup would reintroduce the service-account credential this
-  /// backend deliberately does without. The cost is that adding an admin means
-  /// editing config and restarting.
+  /// custom claims cannot be set from Dart — there is no Admin SDK. The cost
+  /// is that adding an admin means editing config and restarting.
   final Set<String> adminUids;
 
   bool isAdmin(String uid) => adminUids.contains(uid);
@@ -124,6 +124,14 @@ class AppConfig {
   final List<String> allowedOrigins;
 
   final int port;
+
+  /// A Firebase service-account key file, used to write questionnaires.
+  ///
+  /// Optional: without it the questionnaire routes answer 503 and everything
+  /// else works. When set, it is checked at boot — readable, a service-account
+  /// key, and for [firebaseProjectId] — because a key for the wrong project
+  /// would otherwise write questionnaires somewhere the app never reads.
+  final String? firestoreCredentialsFile;
 
   bool get allowsAnyOrigin => allowedOrigins.length == 1 && allowedOrigins.single == '*';
 
@@ -188,6 +196,12 @@ class AppConfig {
       );
     }
 
+    final credentialsFile = env['GOOGLE_APPLICATION_CREDENTIALS'];
+    if (credentialsFile != null) {
+      final problem = checkServiceAccountFile(credentialsFile, projectId);
+      if (problem != null) problems.add('GOOGLE_APPLICATION_CREDENTIALS $problem');
+    }
+
     if (problems.isNotEmpty) throw ConfigException(problems);
 
     return AppConfig(
@@ -204,6 +218,33 @@ class AppConfig {
       adminUids: adminUids,
       allowedOrigins: origins,
       port: port!,
+      firestoreCredentialsFile: credentialsFile,
     );
   }
+}
+
+/// Why [path] is not a usable service-account key for [projectId], or null
+/// when it is.
+String? checkServiceAccountFile(String path, String projectId) {
+  final file = File(path);
+  if (!file.existsSync()) return 'points at "$path", which does not exist.';
+
+  final Object? json;
+  try {
+    json = jsonDecode(file.readAsStringSync());
+  } on FormatException {
+    return 'points at "$path", which is not JSON.';
+  }
+  if (json is! Map ||
+      json['type'] != 'service_account' ||
+      json['client_email'] is! String ||
+      json['private_key'] is! String) {
+    return 'points at "$path", which is not a service-account key file. '
+        'Download one from Firebase console → Project settings → Service accounts.';
+  }
+  if (projectId.isNotEmpty && json['project_id'] != projectId) {
+    return 'is a key for project "${json['project_id']}", '
+        'but FIREBASE_PROJECT_ID is "$projectId".';
+  }
+  return null;
 }

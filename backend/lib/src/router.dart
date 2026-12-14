@@ -12,7 +12,9 @@ import 'responses.dart';
 import 'routes/files.dart';
 import 'routes/ingest.dart';
 import 'routes/me.dart';
+import 'routes/questionnaires.dart';
 import 'routes/recommend.dart';
+import 'storage/questionnaire_store.dart';
 import 'storage/vector_store.dart';
 
 /// Builds the full request pipeline.
@@ -29,11 +31,17 @@ Handler createHandler({
   required AnthropicClient anthropic,
   required VoyageClient voyage,
   required VectorStore store,
+  required QuestionnaireStore questionnaires,
 }) {
   final routes = Cascade()
       .add(_publicRoutes(config, store).call)
       .add(_signedInRoutes(config: config, anthropic: anthropic, voyage: voyage, store: store))
-      .add(_adminRoutes(config: config, voyage: voyage, store: store))
+      .add(_adminRoutes(
+        config: config,
+        voyage: voyage,
+        store: store,
+        questionnaires: questionnaires,
+      ))
       .handler;
 
   return const Pipeline()
@@ -99,6 +107,11 @@ Router _publicRoutes(AppConfig config, VectorStore store) {
           'POST /ingest': 'admin',
           'GET /files': 'admin',
           'DELETE /files/<fileId>': 'admin',
+          'GET /questionnaires': 'admin',
+          'POST /questionnaires': 'admin',
+          'GET /questionnaires/<id>': 'admin',
+          'PUT /questionnaires/<id>': 'admin',
+          'DELETE /questionnaires/<id>': 'admin',
         },
       });
     });
@@ -120,15 +133,16 @@ Handler _signedInRoutes({
       .call;
 }
 
-/// Routes that write to the shared corpus.
+/// Routes that write to the shared corpus or the questionnaires.
 ///
-/// Everything here changes what every user's recommendations are grounded in,
-/// which is why the whole tier sits behind [requireAdmin] rather than each
-/// handler checking for itself.
+/// Everything here changes what every user sees or is recommended, which is
+/// why the whole tier sits behind [requireAdmin] rather than each handler
+/// checking for itself.
 Handler _adminRoutes({
   required AppConfig config,
   required VoyageClient voyage,
   required VectorStore store,
+  required QuestionnaireStore questionnaires,
 }) {
   final router = Router(notFoundHandler: _notFound)
     ..post(
@@ -136,7 +150,12 @@ Handler _adminRoutes({
       ingestHandler(voyage: voyage, store: store, maxUploadBytes: config.maxUploadBytes),
     )
     ..get('/files', listFilesHandler(store: store))
-    ..delete('/files/<fileId>', deleteFileHandler(store: store));
+    ..delete('/files/<fileId>', deleteFileHandler(store: store))
+    ..get('/questionnaires', listQuestionnairesHandler(store: questionnaires))
+    ..post('/questionnaires', createQuestionnaireHandler(store: questionnaires))
+    ..get('/questionnaires/<id>', getQuestionnaireHandler(store: questionnaires))
+    ..put('/questionnaires/<id>', updateQuestionnaireHandler(store: questionnaires))
+    ..delete('/questionnaires/<id>', deleteQuestionnaireHandler(store: questionnaires));
 
   return const Pipeline().addMiddleware(requireAdmin(config.adminUids)).addHandler(router.call);
 }

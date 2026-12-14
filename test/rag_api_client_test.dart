@@ -391,4 +391,49 @@ void main() {
       expect(() => response.order!.add('c'), throwsUnsupportedError);
     });
   });
+
+  group('questionnaires', () {
+    test('every call carries the token and addresses the right route', () async {
+      final seen = <String>[];
+      final client = clientWith(MockClient((request) async {
+        expect(request.headers['authorization'], 'Bearer id-token-123');
+        seen.add('${request.method} ${request.url.path}');
+        return switch (request.method) {
+          'GET' when request.url.path == '/questionnaires' =>
+            http.Response('{"questionnaires":[]}', 200),
+          'DELETE' => http.Response('{"id":"a b","title":""}', 200),
+          _ => http.Response('{"id":"a b","title":"T","questions":[]}', 200),
+        };
+      }));
+      const draft = QuestionnaireDraft(title: 'T', questions: []);
+
+      await client.listQuestionnaires();
+      await client.getQuestionnaire('a b');
+      await client.createQuestionnaire(draft);
+      await client.updateQuestionnaire('a b', draft);
+      await client.deleteQuestionnaire('a b');
+
+      expect(seen, [
+        'GET /questionnaires',
+        'GET /questionnaires/a%20b',
+        'POST /questionnaires',
+        'PUT /questionnaires/a%20b',
+        'DELETE /questionnaires/a%20b',
+      ]);
+    });
+
+    test('a validation failure arrives as an ApiError with the reasons', () async {
+      final client = clientWith(MockClient((_) async => http.Response(
+            '{"code":"invalid_questionnaire","message":"Question 1: Add at least two answers."}',
+            400,
+          )));
+
+      await expectLater(
+        client.createQuestionnaire(const QuestionnaireDraft(title: 'T', questions: [])),
+        throwsA(isA<ApiError>()
+            .having((e) => e.code, 'code', 'invalid_questionnaire')
+            .having((e) => e.message, 'message', contains('Question 1'))),
+      );
+    });
+  });
 }

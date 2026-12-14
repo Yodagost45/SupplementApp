@@ -24,6 +24,9 @@ answers into supplement recommendations grounded in those documents.
 | `POST /ingest`          | **admin** | done — chunk, embed, store |
 | `GET /files`            | **admin** | done — the shared corpus |
 | `DELETE /files/<id>`    | **admin** | done — removes file and chunks |
+| `GET /questionnaires`   | **admin** | done — every questionnaire, by title |
+| `POST /questionnaires`  | **admin** | done — create, one atomic commit |
+| `GET\|PUT\|DELETE /questionnaires/<id>` | **admin** | done — load, replace, remove |
 
 ## Running it
 
@@ -191,6 +194,41 @@ cannot disagree.
 - **Changing the chunking or the file-id scheme orphans existing data.** Wipe
   the collection and re-ingest rather than leaving two generations side by
   side.
+
+## Questionnaires
+
+The app *reads* `Questionaire/{id}` and the question documents it references
+straight from Firestore. Every *write* comes through the admin routes above, so
+that only admins can change what users are asked. The backend writes with a
+service account (`GOOGLE_APPLICATION_CREDENTIALS`, see `.env.example`). Service
+accounts bypass security rules, which is how it writes collections that
+[`firestore.rules`](../firestore.rules) makes read-only for the app.
+
+Without the key the routes answer `503 questionnaires_unavailable`, and
+everything else works.
+
+Bodies are a [`QuestionnaireDraft`](../rag_contracts/lib/src/questionnaire.dart);
+its `problems()` is the validation, shared with the editor screen.
+
+### Things that will bite if changed carelessly
+
+- **Question documents are never deleted.** `questionaire_results` refers to a
+  question by its document id. Removing a question from a questionnaire, or
+  deleting the questionnaire, only drops the reference. Deleting the document
+  would leave those answers unreadable.
+- **A question keeps its `path` across edits** for the same reason. `PUT`
+  accepts a path only if the questionnaire already references it. Otherwise
+  one edit could overwrite another questionnaire's question.
+- **Question writes use an update mask of every known question field.** Fields
+  the new type does not use are deleted rather than left stale (a Slider that
+  used to be a Radio has no `answer_array`). Fields the editor does not know
+  about are left alone.
+- **Questions are written to `questionaire_questions`**, where the existing
+  ones live. The deployed rules let the app read that collection and no other
+  question collection: a question written elsewhere saves fine and then fails
+  to load with `permission-denied`.
+- **`firestore.rules` mirrors the deployed rules** but nothing here deploys
+  it. Change both together (`firebase deploy --only firestore:rules`).
 
 ## Recommending
 

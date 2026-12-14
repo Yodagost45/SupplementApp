@@ -23,6 +23,7 @@ void main() {
     // Points at a port nothing listens on: /health must report Chroma as
     // unreachable rather than hang or throw.
     store: ChromaStore(baseUrl: Uri.parse('http://127.0.0.1:9')),
+    questionnaires: const UnconfiguredQuestionnaireStore(),
   );
 
   Future<Response> send(String method, String path, {Map<String, String>? headers}) async =>
@@ -63,6 +64,11 @@ void main() {
       ('POST', '/ingest'),
       ('GET', '/files'),
       ('DELETE', '/files/abc'),
+      ('GET', '/questionnaires'),
+      ('POST', '/questionnaires'),
+      ('GET', '/questionnaires/abc'),
+      ('PUT', '/questionnaires/abc'),
+      ('DELETE', '/questionnaires/abc'),
     ]) {
       test('${route.$1} ${route.$2} requires a token', () async {
         final response = await send(route.$1, route.$2);
@@ -87,6 +93,22 @@ void main() {
 
       expect(response.statusCode, 204);
       expect(response.headers['access-control-allow-origin'], 'http://localhost:3000');
+    });
+
+    test('preflight allows every method the routes use', () async {
+      // PUT was once missing: saving an edited questionnaire failed in the
+      // browser while every handler test passed, since none send a preflight.
+      final response = await send(
+        'OPTIONS',
+        '/questionnaires/abc',
+        headers: {'origin': 'http://localhost:3000'},
+      );
+      final allowed = response.headers['access-control-allow-methods']!
+          .split(',')
+          .map((m) => m.trim())
+          .toSet();
+
+      expect(allowed, containsAll(['GET', 'POST', 'PUT', 'DELETE']));
     });
 
     test('preflight to an admin route also succeeds without a token', () async {

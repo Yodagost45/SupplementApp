@@ -1,6 +1,10 @@
 import 'package:shelf/shelf.dart';
 
-const _allowedMethods = 'GET, POST, DELETE, OPTIONS';
+/// Every method a route uses. A method missing here fails only in a browser,
+/// and only as an opaque "Failed to fetch": the preflight succeeds, the
+/// browser then refuses to send the real request, and the server never sees
+/// it. `router_test.dart` checks this against the routes.
+const _allowedMethods = 'GET, POST, PUT, DELETE, OPTIONS';
 const _allowedHeaders = 'authorization, content-type, accept';
 
 /// Answers CORS preflight and stamps the allow headers onto every response.

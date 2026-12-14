@@ -7,11 +7,16 @@ import 'package:rag_contracts/rag_contracts.dart';
 import 'models/question_response.dart';
 import 'questions/question_widgets.dart';
 import 'screens/admin_files_screen.dart';
+import 'screens/admin_questionnaires_screen.dart';
 import 'screens/recommendation_screen.dart';
+import 'services/questionnaire_repository.dart';
 import 'services/rag_api_client.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.loadQuestionnaires = fetchQuestionnaires});
+
+  /// Injectable so widget tests need no Firestore.
+  final QuestionnaireListLoader loadQuestionnaires;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -23,6 +28,26 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Cached so the admin check happens once per visit to this screen rather
   /// than on every rebuild.
   late Future<MeResponse> _me = _api.me();
+
+  /// Every questionnaire, one button each.
+  late Future<List<QuestionnaireSummary>> _questionnaires = widget.loadQuestionnaires();
+
+  void _reloadQuestionnaires() {
+    setState(() {
+      _questionnaires = widget.loadQuestionnaires();
+    });
+  }
+
+  Future<void> _openQuestionnaireEditor() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (context) => AdminQuestionnairesScreen(api: _api),
+      ),
+    );
+    // Whatever was created, renamed or deleted should show up here on return.
+    if (mounted) _reloadQuestionnaires();
+  }
 
   void _recheckAdmin() {
     setState(() {
@@ -72,25 +97,21 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
         automaticallyImplyLeading: false,
       ),
-      body: Center(
-        child: Column(
-          children: [
+      // Scrollable: the column grows when the backend-unreachable card
+      // appears, and on a short screen that pushed content off the bottom.
+      body: SingleChildScrollView(
+        child: Center(
+          child: Column(
+            children: [
             SizedBox(width: 250, child: Image.asset('assets/dash.png')),
             Text('Welcome!', style: Theme.of(context).textTheme.displaySmall),
             const MyIncrementButton(title: 'Increment'),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => QuestionaireScreen(
-                      title: 'Test Questionaire',
-                      questionaire_ID: 'W7jyKf4VWHrPCwVsEB2r',
-                    ),
-                  ),
-                );
-              },
-              child: Text('Do a questionaire'),
+            FutureBuilder<List<QuestionnaireSummary>>(
+              future: _questionnaires,
+              builder: (context, snapshot) => _QuestionnaireButtons(
+                snapshot: snapshot,
+                onRetry: _reloadQuestionnaires,
+              ),
             ),
             FutureBuilder<MeResponse>(
               future: _me,
@@ -111,24 +132,99 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (snapshot.data?.isAdmin != true) {
                   return const SizedBox.shrink();
                 }
-                return ElevatedButton.icon(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (context) => AdminFilesScreen(api: _api),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.library_books_outlined),
-                  label: const Text('Manage documents'),
+                return Column(
+                  children: [
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (context) => AdminFilesScreen(api: _api),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.library_books_outlined),
+                      label: const Text('Manage documents'),
+                    ),
+                    const SizedBox(height: 8),
+                    ElevatedButton.icon(
+                      onPressed: _openQuestionnaireEditor,
+                      icon: const Icon(Icons.edit_note),
+                      label: const Text('Edit questionnaires'),
+                    ),
+                  ],
                 );
               },
             ),
-            const SignOutButton(),
-          ],
+              const SignOutButton(),
+            ],
+          ),
         ),
       ),
+    );
+  }
+}
+
+/// One button per questionnaire, each labelled with its title.
+class _QuestionnaireButtons extends StatelessWidget {
+  const _QuestionnaireButtons({required this.snapshot, required this.onRetry});
+
+  final AsyncSnapshot<List<QuestionnaireSummary>> snapshot;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    if (snapshot.hasError) {
+      return Padding(
+        padding: const EdgeInsets.all(8),
+        child: Column(
+          children: [
+            Text('Could not load questionnaires: ${snapshot.error}', textAlign: TextAlign.center),
+            TextButton(onPressed: onRetry, child: const Text('Retry')),
+          ],
+        ),
+      );
+    }
+    if (snapshot.connectionState != ConnectionState.done) {
+      return const Padding(
+        padding: EdgeInsets.all(8),
+        child: CircularProgressIndicator(),
+      );
+    }
+
+    final questionnaires = snapshot.data ?? const <QuestionnaireSummary>[];
+    if (questionnaires.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.all(8),
+        child: Text('No questionnaires are available yet.'),
+      );
+    }
+
+    return Column(
+      children: [
+        for (final questionnaire in questionnaires)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: ElevatedButton(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (context) => QuestionaireScreen(
+                      // Empty means untitled; null makes the screen fall back
+                      // to its own generic heading.
+                      title: questionnaire.title.isEmpty ? null : questionnaire.title,
+                      questionaire_ID: questionnaire.id,
+                    ),
+                  ),
+                );
+              },
+              child: Text(
+                questionnaire.title.isEmpty ? 'Untitled questionnaire' : questionnaire.title,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -143,6 +239,20 @@ class _BackendUnreachable extends StatelessWidget {
 
   final Object error;
   final VoidCallback onRetry;
+
+  /// Where the app is running, when that is a meaningful thing to say.
+  ///
+  /// `Uri.base.origin` throws a StateError for any scheme other than http and
+  /// https, and off the web `Uri.base` is a `file:` URI — so reading it
+  /// unguarded crashed this widget on Android, iOS and macOS. The screen whose
+  /// whole job is reporting a failure must not be the thing that fails.
+  static String _whereFrom() {
+    final base = Uri.base;
+    final servedOverHttp = base.scheme == 'http' || base.scheme == 'https';
+    return servedOverHttp
+        ? 'Serving from ${base.origin} · API $apiBaseUrl'
+        : 'API $apiBaseUrl';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -181,7 +291,7 @@ class _BackendUnreachable extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              'Serving from ${Uri.base.origin} · API $apiBaseUrl',
+              _whereFrom(),
               style: TextStyle(fontSize: 11, color: scheme.onErrorContainer),
             ),
             TextButton(onPressed: onRetry, child: const Text('Retry')),
@@ -192,32 +302,51 @@ class _BackendUnreachable extends StatelessWidget {
   }
 }
 
-class QuestionaireScreen extends StatelessWidget {
-  QuestionaireScreen({required this.title, required this.questionaire_ID});
+class QuestionaireScreen extends StatefulWidget {
+  const QuestionaireScreen({
+    super.key,
+    required this.questionaire_ID,
+    this.title,
+    this.loadQuestionnaireTitle = fetchQuestionnaireTitle,
+  });
 
-  final String title;
   final String questionaire_ID;
+
+  /// What the caller already knows, if anything. Null makes this screen look
+  /// the title up itself, so opening it directly — from a link or a test —
+  /// still shows the right heading.
+  final String? title;
+
+  final QuestionnaireTitleLoader loadQuestionnaireTitle;
+
+  @override
+  State<QuestionaireScreen> createState() => _QuestionaireScreenState();
+}
+
+class _QuestionaireScreenState extends State<QuestionaireScreen> {
+  late final Future<String?> _title = widget.title != null
+      ? Future<String?>.value(widget.title)
+      : widget.loadQuestionnaireTitle(widget.questionaire_ID);
 
   @override
   Widget build(BuildContext context) {
-    if (FirebaseAuth.instance.currentUser != null) {
+    if (FirebaseAuth.instance.currentUser == null) {
       return Scaffold(
-        appBar: AppBar(title: Text(this.title)),
-        body: Center(
-          child: FutureQuestionBuilder(questionaire_ID: questionaire_ID),
-        ),
-      );
-    } else {
-      return Scaffold(
-        appBar: AppBar(title: Text('Please log in to answer a questionaire.')),
+        appBar: AppBar(title: const Text('Please log in to answer a questionaire.')),
       );
     }
 
-    // Build questions
-    // Widget array?
-    // List<Widget>
-
-    //Loop through questions
+    return Scaffold(
+      appBar: AppBar(
+        title: FutureBuilder<String?>(
+          future: _title,
+          builder: (context, snapshot) => Text(snapshot.data ?? 'Questionnaire'),
+        ),
+      ),
+      body: Center(
+        child: FutureQuestionBuilder(questionaire_ID: widget.questionaire_ID),
+      ),
+    );
   }
 }
 

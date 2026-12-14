@@ -50,6 +50,12 @@ backend/.env
 backend/.env.*
 !backend/.env.example
 
+# Firebase service-account keys (GOOGLE_APPLICATION_CREDENTIALS). Belong
+# outside the repo entirely; this catches the default download name in case one
+# is dropped in by mistake.
+*-firebase-adminsdk-*.json
+service-account*.json
+
 # Compiled backend binary and the local Chroma volume
 /backend/build/
 /chroma-data/
