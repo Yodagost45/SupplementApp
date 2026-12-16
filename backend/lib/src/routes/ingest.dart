@@ -1,0 +1,144 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'package:rag_contracts/rag_contracts.dart';
+import 'package:shelf/shelf.dart';
+import 'package:shelf_multipart/shelf_multipart.dart';
+
+import '../embeddings/voyage_client.dart';
+import '../ingest/chunker.dart';
+import '../ingest/text_extractor.dart';
+import '../middleware/auth.dart';
+import '../responses.dart';
+import '../storage/vector_store.dart';
+
+/// The multipart field carrying the upload.
+const uploadFieldName = 'file';
+
+/// `POST /ingest` — chunk one uploaded file, embed it, and store it in Chroma.
+///
+/// Admin-only: this writes to the corpus every user's recommendations are
+/// grounded in. The check lives in `requireAdmin` on the route.
+///
+/// Synchronous: the response arrives only once the document is searchable.
+/// For prototype-sized files that is simpler and more honest than a job queue,
+/// and [FileStatus] already has the states to move to polling later without a
+/// wire change.
+Handler ingestHandler({
+  required VoyageClient voyage,
+  required VectorStore store,
+  required int maxUploadBytes,
+  DateTime Function()? clock,
+}) {
+  final now = clock ?? DateTime.now;
+
+  return (Request request) async {
+    final userId = request.uid;
+
+    final form = request.formData();
+    if (form == null) {
+      throw const ApiError(
+        code: 'expected_multipart',
+        message: 'Send the document as multipart/form-data with a "$uploadFieldName" field.',
+        status: 415,
+      );
+    }
+
+    String? fileName;
+    String? declaredContentType;
+    Uint8List? bytes;
+
+    await for (final formData in form.formData) {
+      if (formData.name == uploadFieldName && bytes == null) {
+        fileName = formData.filename ?? 'untitled.txt';
+        declaredContentType = formData.part.headers['content-type'];
+        bytes = await _readCapped(formData.part, maxUploadBytes, fileName);
+      } else {
+        // Every part must be drained even if unwanted, or the request body
+        // stalls partway through and the connection hangs.
+        await formData.part.drain<void>();
+      }
+    }
+
+    if (bytes == null || fileName == null) {
+      throw const ApiError(
+        code: 'missing_file_field',
+        message: 'No "$uploadFieldName" part was present in the upload.',
+        status: 400,
+      );
+    }
+
+    final document = extractText(
+      bytes: bytes,
+      fileName: fileName,
+      declaredContentType: declaredContentType,
+    );
+
+    final chunks = chunkText(document.text);
+    if (chunks.isEmpty) {
+      throw const ApiError(
+        code: 'empty_document',
+        message: 'The file contains no text to index.',
+        status: 400,
+      );
+    }
+
+    final embeddings = await voyage.embedDocuments([for (final chunk in chunks) chunk.text]);
+
+    final id = fileId(fileName);
+    await store.replaceFile(
+      fileId: id,
+      fileName: fileName,
+      fileBytes: bytes.length,
+      uploadedBy: userId,
+      chunks: chunks,
+      embeddings: embeddings,
+      ingestedAt: now(),
+    );
+
+    return jsonResponse(
+      200,
+      IngestResponse(
+        fileId: id,
+        status: FileStatus.ready,
+        chunkCount: chunks.length,
+      ).toJson(),
+    );
+  };
+}
+
+/// Derives a stable file id from the file name alone.
+///
+/// Deterministic on purpose: re-uploading `Magnesium.txt` replaces the previous
+/// one rather than accumulating a second copy that competes with it in search
+/// results. No uid goes into the hash, because the corpus is shared —
+/// `Magnesium.txt` is one canonical document whichever admin uploaded it.
+String fileId(String fileName) {
+  final digest = sha256.convert(utf8.encode(fileName));
+  return digest.toString().substring(0, 32);
+}
+
+/// Reads a part, refusing to buffer more than [maxBytes].
+///
+/// Checked while streaming rather than after: the point is to not hold an
+/// oversized upload in memory in the first place.
+Future<Uint8List> _readCapped(Multipart part, int maxBytes, String fileName) async {
+  final builder = BytesBuilder(copy: false);
+  await for (final data in part) {
+    builder.add(data);
+    if (builder.length > maxBytes) {
+      throw ApiError(
+        code: 'file_too_large',
+        message: '"$fileName" exceeds the ${_megabytes(maxBytes)} upload limit.',
+        status: 413,
+      );
+    }
+  }
+  return builder.takeBytes();
+}
+
+String _megabytes(int bytes) {
+  final mb = bytes / (1024 * 1024);
+  return '${mb == mb.roundToDouble() ? mb.toStringAsFixed(0) : mb.toStringAsFixed(1)} MB';
+}

@@ -1,0 +1,98 @@
+﻿A. Basic identity
+Supplement name: Magnesium
+Common synonyms / aliases: Mg; elemental magnesium (referring to different salts — oxide, citrate, glycinate, chloride, aspartate, lactate, threonate, malate)
+Category: Mineral
+Common forms: Aspartate, Glycinate, citrate lactate and chloride
+MVP status: Included
+ 
+B. Main use cases
+Primary health goals supported:
+• Sleep
+• Energy
+• Recovery / performance
+• Focus
+• Memory
+• Immune support
+• Mood / stress
+• Digestion
+• General health
+• Other
+Secondary health goals supported: Blood pressure / cardiovascular support; migraine prevention
+Best-fit populations: General adults - Reasonable suggestion as a nutritional support ingredient especially where bad diet is present.
+Sleep - Potentially relevant as studies have shown some improvement but studies don’t show
+significant results.
+ 
+C. Evidence section
+Evidence grade (overall):
+• Tier 2 = Moderate
+Magnesium is a physiologically important nutrient with plausible benefits and some meaningful
+supplementation evidence, especially in blood pressure and in situations of low status or higher
+need, but the evidence is not equally strong across all popular consumer claims such as sleep or
+cramps.
+Evidence confidence by outcome:
+    • Blood pressure - Tier 2. A meta-analysis of 38 RCTs (2,709 participants) found magnesium supplementation reduced systolic blood pressure by −2.81 mmHg and diastolic by −2.05 mmHg versus placebo, with meaningfully larger reductions in people already on antihypertensive medication or with hypomagnesemia, and no significant effect in normotensive individuals. The NIH ODS fact sheet similarly describes only a marginal blood-pressure-lowering effect, with a Cochrane review of 12 trials finding just a 2.2 mmHg reduction in diastolic pressure, and notes the FDA's 2022 qualified health claim states evidence is "inconsistent and inconclusive." Net take: real but modest effect, concentrated in people who are hypertensive or magnesium-deficient — not a blanket claim for general BP support.
+    • Muscle cramps - Tier 3. A 2020 Cochrane review showed that for idiopathic cramps largely in older adults the difference between magnesium supplementation and placebo was small, not statistically significant and showed minimal heterogeneity.
+    • Exercise recovery/muscle soreness - Tier 2/3 promising but limited. A 2024 systematic review in physically active individuals found that magnesium supplementation may reduce muscle soreness and support recovery after exercise, but the evidence base was limited to 4 small studies with heterogeneous exercise models and supplementation protocols.
+    • Sleep support - Tier 3 (promising but inconsistent). A systematic review found observational studies link magnesium status to better sleep, but randomized trials show an uncertain association with sleep disorders, and recommends larger, longer trials to clarify this. The largest recent RCT (n=155, magnesium bisglycinate 250mg elemental Mg/day, 4 weeks) found a statistically significant but small reduction in Insomnia Severity Index scores (Cohen's d = 0.2) versus placebo, with subgroup analysis suggesting people with lower baseline dietary magnesium saw more benefit. A separate systematic review in older adults with insomnia found only 3 eligible RCTs (151 participants total) — the evidence base is thin.
+    • Anxiety/stress: Tier 3. A systematic review of 18 studies concluded existing evidence is suggestive of a beneficial effect on subjective anxiety in anxiety-vulnerable samples, but the quality of evidence is poor and well-designed RCTs are still needed.
+    • Mood/depression: Tier 3. A meta-analysis of 7 RCTs (325 participants) found a significant reduction in depression scores with magnesium supplementation versus placebo — a real signal, but a small, short evidence base.
+    • Migraine: Tier 2. The American Academy of Neurology and American Headache Society concluded magnesium is "probably effective" for migraine prevention, though the effective dose typically exceeds the adult UL, so this should only be used under clinical supervision. Worth noting as a caveat if this ever surfaces as a use case.
+ 
+Plain-English evidence summary (2–4 sentences):
+Magnesium has the most consistent human evidence for modestly lowering blood pressure, especially in people who are hypertensive or already magnesium-deficient,  and probable benefit for migraine prevention, though effective migraine doses exceed safe self-supplementation limits. Evidence for sleep, anxiety, mood, and exercise cramps is real but early-stage: several small trials show small positive effects, but sample sizes are limited and results aren't fully consistent. It's a reasonable, low-risk supplement for general nutritional support, particularly for people with low dietary intake, but shouldn't be oversold on the more popular sleep/calm claims.
+Best evidence source type found:
+Mixed - meta-analyses (blood pressure, depression), systematic reviews (sleep, anxiety, cramps), clinical guideline statement (migraine), and the NIH ODS official fact sheet.
+Key evidence notes:
+    • Blood pressure trials studied general hypertensive/normotensive adults; effect is clinically modest and concentrated in hypertensive/hypomagnesemic subgroups, not generalizable to healthy normotensive users.
+    • Sleep/anxiety/mood trials are small (dozens to ~150 participants), short (2–4 weeks in most), and use self-report outcome measures rather than objective sleep metrics — evidence is mixed rather than settled.
+    • No outcome here is limited strictly to a deficiency state except arguably blood pressure (effect is larger with hypomagnesemia).
+Main evidence sources:
+    • Blood pressure meta-analysis (38 RCTs): https://www.ahajournals.org/doi/10.1161/HYPERTENSIONAHA.125.25129
+    • Magnesium bisglycinate sleep RCT (2025): https://pubmed.ncbi.nlm.nih.gov/40918053/
+    • Anxiety/stress systematic review (Boyle et al., 2017): https://pubmed.ncbi.nlm.nih.gov/28445426/
+    • Depression meta-analysis: https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10783196/
+    • NIH ODS Magnesium fact sheet (health professional): https://ods.od.nih.gov/factsheets/Magnesium-HealthProfessional/
+ 
+D. Dosing/use
+Typical studied dose range: ~80–970 mg/day elemental magnesium depending on outcome; BP trials clustered around a median 365 mg/day, sleep trials mostly used 250 mg–1 g/day.
+Minimum effective dose suggested by human evidence: No single clean threshold, but ~250 mg elemental Mg/day is the lowest dose showing a significant sleep effect in the best-designed recent RCT; BP benefit evidence generally uses ≥240 mg/day.
+Usual duration studied: Mostly short-term — 4 weeks (sleep trials) to 3–24 weeks (BP trials); a few migraine studies ran longer.
+Timing guidance: Evening dosing commonly used in sleep trials (some had it 2 hours before bed); with food reduces GI upset/diarrhea risk, which is dose-dependent and more common with less-absorbable forms like oxide.
+Form-specific notes: The absorption of magnesium from different kinds of magnesium supplements varies. Forms of magnesium that dissolve well in liquid are more completely absorbed in the gut than less soluble forms. Small studies have found that magnesium in the aspartate, citrate, lactate, and chloride forms is
+absorbed more completely and is more bioavailable than magnesium oxide and magnesium sulfate. One study found that very high doses of zinc from supplements (142 mg/day) can interfere with magnesium absorption and disrupt the magnesium balance in the body.
+Organic forms, such as Mg citrate, glycinate, lactate, or malate, involve Mg chelated to organic
+molecules like amino acids or organic acids. These forms are generally more soluble and have higher
+bioavailability. Inorganic forms, such as Mg oxide, sulphate, and chloride, are bound to inorganic salts
+and tend to have lower solubility and absorption rates
+While several forms of Mg supplements offer unique benefits, after looking at all of the types of Mg
+supplements that are available, evidence suggests that Mg citrate and Mg glycinate are generally
+considered the most effective and widely used due to their high bioavailability and minimal
+gastrointestinal side effects. Mg citrate is particularly favoured for its dual benefits of replenishing Mg
+and alleviating constipation, while Mg glycinate is preferred for its gentle nature on the digestive
+system, making it suitable for long-term use. Mg oxide is still widely used, though its lower
+bioavailability limits its effectiveness compared to other forms
+Food-first alternatives: Good sources of magnesium include green leafy vegetables, legumes, nuts, seeds, whole grains, and certain beverages.
+ 
+E. Safety
+Common side effects: In standard dosages there don’t seem to be common side effects.
+Less common / important adverse effects: High doses of magnesium from dietary supplements or medications can cause diarrhea, nausea, and abdominal cramping.
+Upper-limit / excess risk notes:
+The Tolerable Upper Intake Level for supplemental magnesium is 350 mg for adults.
+Pregnancy / breastfeeding: Allowed
+Age restriction:
+Safe for all ages tolerated upper limit is 350mg from age 9 upwards.
+Contraindications / strong cautions:
+    • Kidney disease (hard exclusion) — the kidneys are what clear excess magnesium, so impaired renal function or kidney failure significantly raises toxicity risk. This also matches the app's existing global absolute-exclusion flag for kidney disease.
+    • GI disease (caution only) — the laxative/osmotic effect of magnesium salts could worsen active digestive conditions.
+Medication interaction risk: Moderate caution (timing/monitoring issue rather than full avoidance).
+Magnesium may interact with certain medications, such as oral bisphosphonates, tetracyclines, and
+quinolone antibiotics. In addition, some medications, including diuretics and proton pump inhibitors,
+can affect magnesium status.
+ 
+F. App logic
+Absolute exclusion triggers: Kidney disease (already covered globally).
+Caution triggers: GI disease/active digestive flare; concurrent use of bisphosphonates, tetracycline/quinolone antibiotics, diuretics, or long-term PPIs - show "separate dosing/check with pharmacist" message rather than blocking outright.
+Questionnaire flags that increase relevance: Poor sleep, low fruit/veg intake, vegan/vegetarian, high exercise load, frequent cramps, self-reported stress/anxiety, high blood pressure reported.
+Questionnaire flags that reduce relevance: Already taking magnesium; on an interacting medication (bisphosphonate/quinolone/tetracycline/PPI) - reduce to educational-only rather than full exclusion; kidney condition flag (hard exclude).
+AI explanation snippet (draft): "Magnesium was suggested because your answers indicated [poor sleep / high exercise load / low dietary intake / frequent cramps]. Evidence is strongest for blood pressure support in people who run high or are low in magnesium, with more limited but promising evidence for sleep and stress. It's generally well tolerated at standard doses."
+User-facing caution snippet (draft): "Magnesium is generally safe at standard doses, but high intakes can cause diarrhea or stomach upset. It isn't suitable if you have kidney disease, and if you take certain antibiotics, osteoporosis medication, diuretics, or long-term acid-reflux medication, timing matters - check with a pharmacist or doctor."

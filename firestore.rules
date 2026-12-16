@@ -1,0 +1,41 @@
+rules_version = '2';
+
+// A copy of the rules deployed to the project, kept here so changes are
+// reviewed like code. Nothing deploys it automatically; after editing, run:
+//   firebase deploy --only firestore:rules
+//
+// The backend writes questionnaires with a service account, which bypasses
+// these rules. The app only ever reads questionnaires, so writes are denied.
+//
+// Anything not matched below is denied. Questions must live in
+// `questionaire_questions`: a question document anywhere else fails to load
+// with permission-denied.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /Questionaire/{docId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+    match /questionaire_questions/{docId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+    match /questionaire_results/{docId} {
+      allow create: if request.auth != null
+                    && request.resource.data.user_ID == request.auth.uid
+                    && request.resource.data.keys().hasAll(
+                         ['questionaire_ID',
+                          'questionaire_question_ID',
+                          'timestamp',
+                          'user_ID',
+                          'user_answer']);
+      allow read: if request.auth != null
+                  && resource.data.user_ID == request.auth.uid;
+      allow update, delete: if false;
+    }
+    match /users/{userId} {
+      allow read, write: if request.auth != null
+                        && request.auth.uid == userId;
+    }
+  }
+}
