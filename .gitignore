@@ -59,3 +59,6 @@ service-account*.json
 # Compiled backend binary and the local Chroma volume
 /backend/build/
 /chroma-data/
+
+# Visual Studio
+.vs/

@@ -6,9 +6,7 @@ import 'package:flutter/material.dart';
 import 'home.dart';
 
 class AuthGate extends StatelessWidget {
-  const AuthGate({super.key, required this.clientId});
-
-  final String clientId;
+  const AuthGate({super.key});
 
   @override
   Widget build(BuildContext context) {
