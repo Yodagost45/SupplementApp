@@ -1,0 +1,156 @@
+import 'package:firebase_auth_flutterfire_ui/home.dart';
+import 'package:firebase_auth_flutterfire_ui/screens/profile_widgets.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rag_contracts/rag_contracts.dart';
+
+void main() {
+  Widget profile({
+    bool isAdmin = false,
+    ProfileUser? user,
+    Future<MeResponse> Function()? loadMe,
+  }) => MaterialApp(
+    home: HomeScreen(
+      loadQuestionnaires: () async => const [
+        QuestionnaireSummary(
+          id: 'a',
+          title: 'Sleep and energy check',
+          questionCount: 3,
+        ),
+      ],
+      loadMe: loadMe ?? () async => MeResponse(uid: 'u1', isAdmin: isAdmin),
+      user:
+          user ??
+          const ProfileUser(
+            displayName: 'Jo Tester',
+            email: 'jo.tester@example.com',
+          ),
+      today: DateTime(2026, 12, 17),
+    ),
+  );
+
+  group('ProfileUser', () {
+    test('username is the email before the @', () {
+      expect(
+        const ProfileUser(
+          email: 'sam@example.com',
+          displayName: 'Sam',
+        ).username,
+        'sam',
+      );
+    });
+    test('falls back to the display name, then a generic word', () {
+      expect(const ProfileUser(displayName: 'Sam').username, 'Sam');
+      expect(const ProfileUser().username, 'Profile');
+      expect(const ProfileUser(displayName: '  ').name, isNull);
+    });
+  });
+
+  testWidgets(
+    'header shows username, name, three zero stats and both buttons',
+    (tester) async {
+      await tester.pumpWidget(profile());
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(AppBar, 'jo.tester'), findsOneWidget);
+      expect(find.text('Jo Tester'), findsOneWidget);
+      expect(find.text('answers\ngenerated'), findsOneWidget);
+      expect(find.text('supplement\nstreak'), findsOneWidget);
+      expect(find.text('karma'), findsOneWidget);
+      expect(find.text('0'), findsAtLeastNWidgets(3));
+      expect(
+        find.widgetWithText(OutlinedButton, 'Edit profile'),
+        findsOneWidget,
+      );
+      expect(find.text('Generate Results'), findsOneWidget);
+      // Compact in the header: no caption.
+      expect(
+        find.text('Uses your latest saved answers from every quiz.'),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets('has the five tabs in order, opening on Quizzes', (tester) async {
+    await tester.pumpWidget(profile());
+    await tester.pumpAndSettle();
+
+    expect(
+      [for (final t in profileTabs) t.label],
+      [
+        'Quizzes',
+        'Generated answers',
+        'Past searches',
+        'Posts and comments',
+        'Calendar stats',
+      ],
+    );
+    expect(find.byType(Tab), findsNWidgets(5));
+    expect(find.text('Quizzes you can take'), findsOneWidget);
+    expect(find.text('Sleep and energy check'), findsOneWidget);
+  });
+
+  testWidgets('each tab shows its own content', (tester) async {
+    await tester.pumpWidget(profile());
+    await tester.pumpAndSettle();
+
+    Future<void> open(IconData icon) async {
+      await tester.tap(find.byIcon(icon).first);
+      await tester.pumpAndSettle();
+    }
+
+    await open(Icons.auto_awesome_outlined);
+    expect(
+      find.text('Results you generate will be listed here.'),
+      findsOneWidget,
+    );
+
+    await open(Icons.history);
+    expect(
+      find.text('Your past searches will be listed here.'),
+      findsOneWidget,
+    );
+
+    await open(Icons.chat_bubble_outline);
+    expect(
+      find.text('Your posts and comments will be listed here.'),
+      findsOneWidget,
+    );
+
+    await open(Icons.calendar_month_outlined);
+    expect(find.text('December 2026'), findsOneWidget);
+    expect(find.text('current streak'), findsOneWidget);
+    expect(find.text('31'), findsOneWidget);
+  });
+
+  testWidgets('menu offers sign out, without admin tools for non-admins', (
+    tester,
+  ) async {
+    await tester.pumpWidget(profile());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign out'), findsOneWidget);
+    expect(find.text('Manage documents'), findsNothing);
+    expect(find.text('Edit questionnaires'), findsNothing);
+  });
+
+  testWidgets('admins also get the admin tools in the menu', (tester) async {
+    await tester.pumpWidget(profile(isAdmin: true));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    expect(find.text('Manage documents'), findsOneWidget);
+    expect(find.text('Edit questionnaires'), findsOneWidget);
+  });
+
+  testWidgets('an unreachable backend is announced on the profile', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      profile(loadMe: () async => throw Exception('offline')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text("Can't reach the recommendation server"), findsOneWidget);
+  });
+}

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:firebase_auth_flutterfire_ui/home.dart';
+import 'package:firebase_auth_flutterfire_ui/screens/profile_widgets.dart';
 import 'package:firebase_auth_flutterfire_ui/services/questionnaire_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,11 +21,16 @@ Widget titleBar(Future<String?> title) => MaterialApp(
     );
 
 void main() {
-  group('the home page questionnaire buttons', () {
-    Widget home(QuestionnaireListLoader load) =>
-        MaterialApp(home: HomeScreen(loadQuestionnaires: load));
+  group('the profile quizzes tab', () {
+    Widget home(QuestionnaireListLoader load) => MaterialApp(
+          home: HomeScreen(
+            loadQuestionnaires: load,
+            loadMe: () async => const MeResponse(uid: 'u1', isAdmin: false),
+            user: const ProfileUser(email: 'tester@example.com'),
+          ),
+        );
 
-    testWidgets('shows one button per questionnaire, labelled with its title',
+    testWidgets('shows one row per questionnaire, labelled with its title',
         (tester) async {
       await tester.pumpWidget(home(() async => const [
             QuestionnaireSummary(id: 'a', title: 'Sleep and energy check', questionCount: 3),
@@ -32,21 +38,21 @@ void main() {
           ]));
       await tester.pumpAndSettle();
 
-      expect(find.widgetWithText(ElevatedButton, 'Sleep and energy check'), findsOneWidget);
-      expect(find.widgetWithText(ElevatedButton, 'Diet'), findsOneWidget);
+      expect(find.widgetWithText(ListTile, 'Sleep and energy check'), findsOneWidget);
+      expect(find.widgetWithText(ListTile, 'Diet'), findsOneWidget);
     });
 
     testWidgets('an untitled questionnaire is still offered', (tester) async {
       // A questionnaire with no readable title is still answerable, so it must
-      // not disappear or become a blank button.
+      // not disappear or become a blank row.
       await tester.pumpWidget(home(() async => const [
             QuestionnaireSummary(id: 'a', title: '', questionCount: 2),
           ]));
       await tester.pumpAndSettle();
 
-      final button = find.widgetWithText(ElevatedButton, 'Untitled questionnaire');
-      expect(button, findsOneWidget);
-      expect(tester.widget<ElevatedButton>(button).onPressed, isNotNull);
+      final row = find.widgetWithText(ListTile, 'Untitled questionnaire');
+      expect(row, findsOneWidget);
+      expect(tester.widget<ListTile>(row).onTap, isNotNull);
     });
 
     testWidgets('says so when there are none', (tester) async {
