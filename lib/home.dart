@@ -9,6 +9,8 @@ import 'questions/question_widgets.dart';
 import 'screens/admin_files_screen.dart';
 import 'screens/admin_questionnaires_screen.dart';
 import 'screens/recommendation_screen.dart';
+import 'screens/generate_results_button.dart';
+import 'services/answers_repository.dart';
 import 'services/questionnaire_repository.dart';
 import 'services/rag_api_client.dart';
 
@@ -80,6 +82,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       }),
                     ],
                     children: [
+                      const Divider(),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: GenerateResultsButton(),
+                      ),
                       const Divider(),
                       Padding(
                         padding: const EdgeInsets.all(2),
@@ -330,7 +337,8 @@ class _QuestionaireScreenState extends State<QuestionaireScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (FirebaseAuth.instance.currentUser == null) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Please log in to answer a questionaire.')),
       );
@@ -343,35 +351,78 @@ class _QuestionaireScreenState extends State<QuestionaireScreen> {
           builder: (context, snapshot) => Text(snapshot.data ?? 'Questionnaire'),
         ),
       ),
-      body: Center(
-        child: FutureQuestionBuilder(questionaire_ID: widget.questionaire_ID),
+      body: FutureQuestionBuilder(
+        questionaire_ID: widget.questionaire_ID,
+        userId: user.uid,
       ),
     );
   }
 }
 
+/// Which of the two bottom buttons is working, if either.
+enum _QuizAction { generate, save }
+
 class FutureQuestionBuilder extends StatefulWidget {
-  const FutureQuestionBuilder({super.key, required this.questionaire_ID});
+  const FutureQuestionBuilder({
+    super.key,
+    required this.questionaire_ID,
+    required this.userId,
+    this.loadQuestions = fetchQuestionnaireQuestions,
+    this.saveAnswers = saveAnswersToFirestore,
+    this.combinedSources = const CombinedAnswerSources(),
+    this.openResults,
+    this.restoreSavedAnswers = true,
+  });
+
   final String questionaire_ID;
+  final String userId;
+
+  /// Injectable so widget tests need no Firestore.
+  final QuestionnaireQuestionsLoader loadQuestions;
+  final AnswersSaver saveAnswers;
+  final CombinedAnswerSources combinedSources;
+
+  /// Fills in the user's latest saved answers. Saved answers are read through
+  /// [combinedSources]'s `loadSavedAnswers`.
+  final bool restoreSavedAnswers;
+
+  /// Shows the analysis once answers are saved. Null replaces this screen
+  /// with a [RecommendationScreen]; tests pass a fake.
+  final void Function(BuildContext context, RecommendationRequest request)? openResults;
 
   @override
-  State<FutureQuestionBuilder> createState() =>
-      _FutureQuestionBuilderState(questionaire_ID: questionaire_ID);
+  State<FutureQuestionBuilder> createState() => _FutureQuestionBuilderState();
 }
 
 class _FutureQuestionBuilderState extends State<FutureQuestionBuilder> {
-  _FutureQuestionBuilderState({required this.questionaire_ID});
-
-  final String questionaire_ID;
   final ScrollController _scrollController = ScrollController();
   final Map<String, QuestionResponse> _answers = <String, QuestionResponse>{};
-  bool _isSubmitting = false;
-  late final Future<List<Map<String, dynamic>>> _questionsFuture;
+  _QuizAction? _busy;
+  late final Future<List<Map<String, dynamic>>> _questionsFuture = _load();
 
-  @override
-  void initState() {
-    super.initState();
-    _questionsFuture = _fetchQuestions();
+  /// The latest saved answer to each question of this quiz, shown on open.
+  Map<String, QuestionResponse> _restored = const {};
+
+  Future<List<Map<String, dynamic>>> _load() async {
+    // Both reads at once. The saved-answers read never throws, so it can wait
+    // unobserved while the questions load.
+    final saved = widget.restoreSavedAnswers
+        ? _loadRestored()
+        : Future.value(const <String, QuestionResponse>{});
+    final questions = await widget.loadQuestions(widget.questionaire_ID);
+    _restored = await saved;
+    return questions;
+  }
+
+  Future<Map<String, QuestionResponse>> _loadRestored() async {
+    try {
+      final saved = await widget.combinedSources.loadSavedAnswers(widget.userId);
+      return saved[widget.questionaire_ID] ?? const {};
+    } catch (e) {
+      // The quiz is still answerable from scratch; don't block it.
+      print('[Questions] could not load saved answers: $e');
+      return const {};
+    }
   }
 
   @override
@@ -386,167 +437,109 @@ class _FutureQuestionBuilderState extends State<FutureQuestionBuilder> {
 
   bool _isAnswered(String questionId) => _answers[questionId]?.isAnswered ?? false;
 
-  Future<void> _handleSubmit(List<Map<String, dynamic>> data) async {
-    if (_isSubmitting) return;
-
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) {
-      print('[Submit] no user logged in');
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('You must be logged in to submit.')),
-      );
-      return;
-    }
-
-    final unanswered = data
-        .where((q) => !_isAnswered(q['_question_id'] as String))
-        .toList();
-    if (unanswered.isNotEmpty) {
-      print('[Submit] ${unanswered.length} unanswered question(s)');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Please answer all ${data.length} question(s) before submitting.'
-            ' (${unanswered.length} unanswered)',
-          ),
-        ),
-      );
-      return;
-    }
-
-    setState(() {
-      _isSubmitting = true;
-    });
-
-    final db = FirebaseFirestore.instance;
-    final batch = db.batch();
-    final results = db.collection('questionaire_results');
-
-    for (final q in data) {
-      final questionId = q['_question_id'] as String;
-      final docRef = results.doc();
-      batch.set(docRef, {
-        'questionaire_ID': questionaire_ID,
-        'questionaire_question_ID': questionId,
-        'timestamp': FieldValue.serverTimestamp(),
-        'user_ID': user.uid,
-        // String, List<String> or num depending on the question type — a
-        // ranking is stored as an ordered array so the order survives.
-        'user_answer': _answers[questionId]?.value,
-        // Only Number carries a unit, and it is the unit that was on screen
-        // when the answer was given. Nothing is converted, so without this the
-        // number is ambiguous.
-        if (_answers[questionId]?.unit != null)
-          'user_answer_unit': _answers[questionId]!.unit,
-      });
-    }
-
-    try {
-      await batch.commit();
-      print('[Submit] success, ${data.length} answer(s) saved');
-      if (!mounted) return;
-
-      // Answers are saved either way; the analysis is a separate step that may
-      // fail on its own, so replace this screen rather than popping back.
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (context) => RecommendationScreen(
-            api: RagApiClient(),
-            request: RecommendationRequest(
-              questionnaireId: questionaire_ID,
-              answers: [
-                for (final question in data)
-                  toQuestionAnswer(
-                    question,
-                    _answers[question['_question_id'] as String] ??
-                        QuestionResponse.empty,
-                  ),
-              ],
-            ),
-          ),
-        ),
-      );
-    } catch (e, st) {
-      print('[Submit] failed: $e');
-      print(st);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to submit: $e')),
-      );
-      setState(() {
-        _isSubmitting = false;
-      });
-    }
+  void _snack(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<List<Map<String, dynamic>>> _fetchQuestions() async {
-    print('[_questions] Fetching questionaire: $questionaire_ID');
+  /// Saves every question of this quiz, then generates the analysis from the
+  /// latest answers to every active questionnaire — this one included.
+  ///
+  /// Every question here must be answered: this is the quiz in front of the
+  /// user, and a gap in it would be silently filled by an older answer.
+  Future<void> _generateResults(List<Map<String, dynamic>> data) async {
+    if (_busy != null) return;
+
+    final unanswered = data.where((q) => !_isAnswered(q['_question_id'] as String)).length;
+    if (unanswered > 0) {
+      _snack('Please answer all ${data.length} question(s) before generating results.'
+          ' ($unanswered unanswered)');
+      return;
+    }
+
+    final answers = {
+      for (final q in data) q['_question_id'] as String: _answers[q['_question_id'] as String]!,
+    };
+
+    setState(() => _busy = _QuizAction.generate);
+    final RecommendationRequest request;
+    var saved = false;
     try {
-      final data = await FirebaseFirestore.instance
-          .collection('Questionaire')
-          .doc(questionaire_ID)
-          .get();
-      print('[_questions] Firestore .get() succeeded. exists=${data.exists}');
-
-      if (!data.exists) {
-        print(
-            '[_questions] WARNING: document does not exist for id "$questionaire_ID"');
-        return <Map<String, dynamic>>[];
-      }
-
-      final raw = data['questions'];
-      print('[_questions] raw "questions" field runtimeType=${raw.runtimeType}');
-      print('[_questions] raw value: $raw');
-
-      if (raw == null) {
-        print('[_questions] WARNING: "questions" field is null');
-        return <Map<String, dynamic>>[];
-      }
-      if (raw is! List) {
-        print(
-            '[_questions] ERROR: "questions" is not a List, it is ${raw.runtimeType}');
-        return <Map<String, dynamic>>[];
-      }
-
-      final results = <Map<String, dynamic>>[];
-      for (var i = 0; i < raw.length; i++) {
-        final item = raw[i];
-        print(
-            '[_questions] item[$i] runtimeType=${item.runtimeType}');
-
-        if (item is DocumentReference) {
-          print('[_questions] item[$i] is a DocumentReference -> ${item.path}');
-          final refSnap = await item.get();
-          if (!refSnap.exists) {
-            print(
-                '[_questions] WARNING: referenced doc ${item.path} does not exist, skipping');
-            continue;
-          }
-          final refData = refSnap.data();
-          if (refData is Map) {
-            final map = Map<String, dynamic>.from(refData);
-            map['_question_id'] = refSnap.id;
-            results.add(map);
-          } else {
-            print(
-                '[_questions] WARNING: referenced doc ${item.path} data is not a Map (got ${refData.runtimeType}), skipping');
-          }
-        } else if (item is Map) {
-          final map = Map<String, dynamic>.from(item);
-          map['_question_id'] ??= 'inline_$i';
-          results.add(map);
-        } else {
-          print(
-              '[_questions] WARNING: unexpected item type ${item.runtimeType} at index $i, skipping');
-        }
-      }
-
-      print('[_questions] Loaded ${results.length} question(s) successfully');
-      return results;
+      await widget.saveAnswers(
+        userId: widget.userId,
+        questionnaireId: widget.questionaire_ID,
+        answers: answers,
+      );
+      saved = true;
+      final sources = widget.combinedSources;
+      request = await CombinedAnswerSources(
+        loadSavedAnswers: sources.loadSavedAnswers,
+        loadActiveIds: sources.loadActiveIds,
+        // This quiz's questions are already loaded; no need to read them again.
+        loadQuestions: (id) =>
+            id == widget.questionaire_ID ? Future.value(data) : sources.loadQuestions(id),
+      ).build(widget.userId, justSaved: (widget.questionaire_ID, answers));
     } catch (e, st) {
-      print('[_questions] FAILED: $e');
+      print('[Generate] failed: $e');
       print(st);
-      rethrow;
+      if (!mounted) return;
+      _snack(saved
+          ? 'Your answers were saved, but results could not be generated: $e'
+          : 'Failed to save your answers: $e');
+      setState(() => _busy = null);
+      return;
+    }
+    if (!mounted) return;
+
+    final openResults = widget.openResults;
+    if (openResults != null) {
+      openResults(context, request);
+      setState(() => _busy = null);
+      return;
+    }
+    // Answers are saved either way; the analysis is a separate step that may
+    // fail on its own, so replace this screen rather than popping back.
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (context) => RecommendationScreen(api: RagApiClient(), request: request),
+      ),
+    );
+  }
+
+  /// Saves whatever has been answered so far, with no analysis. Partial is
+  /// fine here: this is for coming back later, or for generating results from
+  /// the profile once several quizzes have been saved.
+  Future<void> _saveOnly(List<Map<String, dynamic>> data) async {
+    if (_busy != null) return;
+
+    final answered = {
+      for (final q in data)
+        if (_isAnswered(q['_question_id'] as String))
+          q['_question_id'] as String: _answers[q['_question_id'] as String]!,
+    };
+    if (answered.isEmpty) {
+      _snack('Answer at least one question before saving.');
+      return;
+    }
+
+    setState(() => _busy = _QuizAction.save);
+    try {
+      await widget.saveAnswers(
+        userId: widget.userId,
+        questionnaireId: widget.questionaire_ID,
+        answers: answered,
+      );
+      if (!mounted) return;
+      final skipped = data.length - answered.length;
+      _snack(skipped == 0
+          ? 'Saved all ${answered.length} answer(s).'
+          : 'Saved ${answered.length} answer(s). $skipped unanswered question(s) were not saved.');
+    } catch (e, st) {
+      print('[Save] failed: $e');
+      print(st);
+      if (!mounted) return;
+      _snack('Failed to save: $e');
+    } finally {
+      if (mounted) setState(() => _busy = null);
     }
   }
 
@@ -554,94 +547,131 @@ class _FutureQuestionBuilderState extends State<FutureQuestionBuilder> {
   Widget build(BuildContext context) {
     return FutureBuilder<List<Map<String, dynamic>>>(
       future: _questionsFuture,
-      builder: (BuildContext context,
-          AsyncSnapshot<List<Map<String, dynamic>>> snapshot) {
+      builder: (BuildContext context, AsyncSnapshot<List<Map<String, dynamic>>> snapshot) {
         if (snapshot.hasError) {
-          return Text('Error loading questions: ${snapshot.error}');
+          return Center(child: Text('Error loading questions: ${snapshot.error}'));
         }
         if (!snapshot.hasData) {
-          return const CircularProgressIndicator();
+          return const Center(child: CircularProgressIndicator());
         }
         final data = snapshot.data!;
         if (data.isEmpty) {
-          return const Text('No questions found for this questionaire.');
+          return const Center(child: Text('No questions found for this questionaire.'));
         }
-        return Scrollbar(
-          controller: _scrollController,
-          child: SingleChildScrollView(
-            controller: _scrollController,
-            child: Column(
-              children: [
-                for (var i = 0; i < data.length; i++) ...[
-                  QuestionWidget(
-                    key: ValueKey(data[i]['_question_id']),
-                    question: data[i],
-                    onAnswerChanged: (answer) => _setAnswer(
-                      data[i]['_question_id'] as String,
-                      answer,
-                    ),
-                  ),
-                  if (i < data.length - 1)
-                    Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          maxWidth: kQuestionMaxWidth,
+        return Column(
+          children: [
+            Expanded(
+              child: Scrollbar(
+                controller: _scrollController,
+                child: SingleChildScrollView(
+                  controller: _scrollController,
+                  child: Column(
+                    children: [
+                      if (_restored.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                          child: Text(
+                            'Your last saved answers are filled in.',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
                         ),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 8),
-                          child: Divider(),
+                      for (var i = 0; i < data.length; i++) ...[
+                        QuestionWidget(
+                          key: ValueKey(data[i]['_question_id']),
+                          question: data[i],
+                          initialAnswer: _restored[data[i]['_question_id']],
+                          onAnswerChanged: (answer) => _setAnswer(
+                            data[i]['_question_id'] as String,
+                            answer,
+                          ),
                         ),
-                      ),
-                    ),
-                ],
-                Center(
-                  child: ConstrainedBox(
-                    constraints:
-                        const BoxConstraints(maxWidth: kQuestionMaxWidth),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 24,
-                      ),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            padding:
-                                const EdgeInsets.symmetric(vertical: 20),
-                            side: const BorderSide(
-                              color: Colors.grey,
-                              width: 1,
-                            ),
-                            shape: const RoundedRectangleBorder(
-                              borderRadius:
-                                  BorderRadius.all(Radius.circular(4)),
+                        if (i < data.length - 1)
+                          Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: kQuestionMaxWidth),
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 8),
+                                child: Divider(),
+                              ),
                             ),
                           ),
-                          onPressed:
-                              _isSubmitting ? null : () => _handleSubmit(data),
-                          child: _isSubmitting
-                              ? const SizedBox(
-                                  height: 20,
-                                  width: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Text(
-                                  'Submit',
-                                  style: TextStyle(fontSize: 18),
-                                ),
-                        ),
-                      ),
-                    ),
+                      ],
+                      const SizedBox(height: 16),
+                    ],
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
+            _QuizActionBar(
+              busy: _busy,
+              onGenerate: () => _generateResults(data),
+              onSave: () => _saveOnly(data),
+            ),
+          ],
         );
       },
+    );
+  }
+}
+
+/// The two buttons pinned under the questions, outside the scroll view so
+/// they stay put while the questions scroll.
+class _QuizActionBar extends StatelessWidget {
+  const _QuizActionBar({required this.busy, required this.onGenerate, required this.onSave});
+
+  final _QuizAction? busy;
+  final VoidCallback onGenerate;
+  final VoidCallback onSave;
+
+  static const _spinner = SizedBox(
+    height: 20,
+    width: 20,
+    child: CircularProgressIndicator(strokeWidth: 2),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final idle = busy == null;
+    return Material(
+      elevation: 8,
+      color: Theme.of(context).colorScheme.surface,
+      child: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: kQuestionMaxWidth),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                      ),
+                      onPressed: idle ? onGenerate : null,
+                      child: busy == _QuizAction.generate
+                          ? _spinner
+                          : const Text('Generate Results'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                      ),
+                      onPressed: idle ? onSave : null,
+                      child: busy == _QuizAction.save ? _spinner : const Text('Save'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
