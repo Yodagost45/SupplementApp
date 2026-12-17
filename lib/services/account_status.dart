@@ -2,9 +2,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:rag_contracts/rag_contracts.dart';
 
 import 'rag_api_client.dart';
+import 'user_profile_repository.dart';
 
-/// Asks the backend who the signed-in user is: admin, subscriber, both or
-/// neither.
+/// Asks the backend who the signed-in user is and their account type.
 typedef MeLoader = Future<MeResponse> Function();
 
 /// One `/me` answer per signed-in user, shared by every screen that needs it,
@@ -25,7 +25,7 @@ class AccountStatus {
     if (!refresh && cached != null && uid == _uid) return cached;
 
     _uid = uid;
-    final future = RagApiClient().me();
+    final future = _load(uid);
     _me = future;
     future.then<void>(
       (_) {},
@@ -34,5 +34,19 @@ class AccountStatus {
       },
     );
     return future;
+  }
+
+  static Future<MeResponse> _load(String? uid) async {
+    if (uid != null) {
+      // New accounts get their basic account_type here, before the backend
+      // reads it. A failure is not fatal: the backend treats a missing
+      // document as basic anyway.
+      try {
+        await ensureAccountType(uid);
+      } catch (e) {
+        print('[AccountStatus] could not set up users/$uid: $e');
+      }
+    }
+    return RagApiClient().me();
   }
 }

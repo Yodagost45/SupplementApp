@@ -20,7 +20,12 @@ void main() {
         ),
       ],
       loadMe: loadMe ??
-          () async => MeResponse(uid: 'u1', isAdmin: isAdmin, isSubscriber: isSubscriber),
+          () async => MeResponse(
+            uid: 'u1',
+            accountType: isAdmin
+                ? AccountType.admin
+                : (isSubscriber ? AccountType.subscriber : AccountType.basic),
+          ),
       user:
           user ??
           const ProfileUser(

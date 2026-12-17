@@ -63,6 +63,10 @@ Future<void> main(List<String> args) async {
     firestoreStatus = 'Firestore as ${credentials.email}';
   }
 
+  // Reads each caller's own users/{uid} document with their own ID token, so
+  // it needs no service account.
+  final accountTypes = FirestoreAccountTypeStore(projectId: config.firebaseProjectId);
+
   final server = await shelf_io.serve(
     createHandler(
       config: config,
@@ -71,6 +75,7 @@ Future<void> main(List<String> args) async {
       voyage: voyage,
       store: store,
       questionnaires: questionnaires,
+      accountTypes: accountTypes,
     ),
     InternetAddress.anyIPv4,
     config.port,
@@ -98,6 +103,7 @@ Future<void> main(List<String> args) async {
     anthropic.close();
     voyage.close();
     firestoreClient?.close();
+    accountTypes.close();
     exit(0);
   }
 

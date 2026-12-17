@@ -48,7 +48,7 @@ void main() {
       String? auth;
       final client = clientWith(MockClient((request) async {
         auth = request.headers['authorization'];
-        return http.Response(jsonEncode(const MeResponse(uid: 'u1', isAdmin: false)), 200);
+        return http.Response(jsonEncode(const MeResponse(uid: 'u1', accountType: AccountType.basic)), 200);
       }));
 
       await client.me();
@@ -72,7 +72,7 @@ void main() {
     test('reports admin status', () async {
       final client = clientWith(MockClient(
         (_) async => http.Response(
-          jsonEncode(const MeResponse(uid: 'admin-1', isAdmin: true).toJson()),
+          jsonEncode(const MeResponse(uid: 'admin-1', accountType: AccountType.admin).toJson()),
           200,
         ),
       ));

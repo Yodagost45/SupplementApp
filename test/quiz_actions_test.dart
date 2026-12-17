@@ -39,7 +39,10 @@ void main() {
         body: FutureQuestionBuilder(
           questionaire_ID: 'quiz1',
           userId: 'u1',
-          loadMe: () async => MeResponse(uid: 'u1', isAdmin: false, isSubscriber: subscriber),
+          loadMe: () async => MeResponse(
+            uid: 'u1',
+            accountType: subscriber ? AccountType.subscriber : AccountType.basic,
+          ),
           openSubscribe: openSubscribe ?? (_) {},
           restoreSavedAnswers: restore,
           loadQuestions: (_) async => questions,
@@ -289,7 +292,10 @@ void main() {
       home: Scaffold(
         body: GenerateResultsButton(
           currentUserId: 'u1',
-          loadMe: () async => MeResponse(uid: 'u1', isAdmin: false, isSubscriber: subscriber),
+          loadMe: () async => MeResponse(
+            uid: 'u1',
+            accountType: subscriber ? AccountType.subscriber : AccountType.basic,
+          ),
           openSubscribe: openSubscribe ?? (_) {},
           sources: CombinedAnswerSources(
             loadSavedAnswers: load,

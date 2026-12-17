@@ -33,9 +33,25 @@ service cloud.firestore {
                   && resource.data.user_ID == request.auth.uid;
       allow update, delete: if false;
     }
+    // account_type decides what a user may do: basic, subscriber or admin.
+    // The backend reads it on every subscriber or admin request, so a user
+    // must never be able to raise their own. They may create their document
+    // as "basic" and change other fields, but account_type itself only
+    // changes from the Firebase console or backend/tool/set_account_type.dart,
+    // both of which bypass these rules.
     match /users/{userId} {
-      allow read, write: if request.auth != null
-                        && request.auth.uid == userId;
+      allow read: if request.auth != null
+                  && request.auth.uid == userId;
+      allow create: if request.auth != null
+                    && request.auth.uid == userId
+                    && request.resource.data.get('account_type', '') == 'basic';
+      allow update: if request.auth != null
+                    && request.auth.uid == userId
+                    && (request.resource.data.get('account_type', null)
+                          == resource.data.get('account_type', null)
+                        || (!('account_type' in resource.data)
+                            && request.resource.data.get('account_type', '') == 'basic'));
+      allow delete: if false;
     }
   }
 }

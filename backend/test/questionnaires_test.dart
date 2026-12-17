@@ -82,7 +82,6 @@ void main() {
       'ANTHROPIC_API_KEY': 'sk-ant-123',
       'VOYAGE_API_KEY': 'pa-123',
       'ALLOWED_ORIGINS': 'http://localhost:3000',
-      'ADMIN_UIDS': adminUid,
     }));
     handler = createHandler(
       config: config,
@@ -91,6 +90,7 @@ void main() {
       voyage: VoyageClient(apiKey: 'pa-123'),
       store: ChromaStore(baseUrl: Uri.parse('http://127.0.0.1:9')),
       questionnaires: store,
+      accountTypes: InMemoryAccountTypeStore({adminUid: AccountType.admin}),
     );
   });
 

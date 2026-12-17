@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:rag_backend/rag_backend.dart';
 import 'package:rag_contracts/rag_contracts.dart';
 import 'package:shelf/shelf.dart';
@@ -8,18 +10,30 @@ import 'package:test/test.dart';
 Request req(String method, String path, {String uid = 'ordinary-user'}) => Request(
       method,
       Uri.parse('http://localhost$path'),
-      context: {'uid': uid},
+      context: {'uid': uid, 'idToken': 'token-of-$uid'},
     );
 
 Future<Map<String, dynamic>> bodyOf(Response response) async =>
     jsonDecode(await response.readAsString()) as Map<String, dynamic>;
 
+class FailingAccountTypeStore implements AccountTypeStore {
+  @override
+  Future<AccountType> accountTypeOf(String uid, {required String idToken}) =>
+      Future.error(Exception('firestore down'));
+}
+
 void main() {
   const adminUid = 'admin-uid';
-  const admins = {adminUid};
+  const subscriberUid = 'sub-uid';
+  final types = InMemoryAccountTypeStore({
+    adminUid: AccountType.admin,
+    subscriberUid: AccountType.subscriber,
+    'basic-uid': AccountType.basic,
+  });
 
   group('requireAdmin', () {
-    Handler guard({bool Function()? onReach}) => requireAdmin(admins).call((request) {
+    Handler guard({AccountTypeStore? store, void Function()? onReach}) =>
+        requireAdmin(store ?? types).call((request) {
           onReach?.call();
           return Response.ok('reached');
         });
@@ -31,13 +45,14 @@ void main() {
       expect(await response.readAsString(), 'reached');
     });
 
-    test('rejects an ordinary signed-in user with 403', () async {
-      final response = await guard()(req('POST', '/ingest'));
-      final body = await bodyOf(response);
+    for (final uid in [subscriberUid, 'basic-uid', 'no-document-uid']) {
+      test('rejects $uid with 403', () async {
+        final response = await guard()(req('POST', '/ingest', uid: uid));
 
-      expect(response.statusCode, 403);
-      expect(body['code'], 'not_admin');
-    });
+        expect(response.statusCode, 403);
+        expect((await bodyOf(response))['code'], 'not_admin');
+      });
+    }
 
     test('does not run the handler when it rejects', () async {
       // The status alone would not catch a handler that ran and then had its
@@ -48,100 +63,119 @@ void main() {
       expect(reached, isFalse);
     });
 
-    test('an empty admin list admits nobody', () async {
-      final response = await requireAdmin(const {})
-          .call((_) => Response.ok('reached'))(req('POST', '/ingest', uid: adminUid));
+    test('a failed lookup fails closed with 503', () async {
+      var reached = false;
+      final response = await guard(
+        store: FailingAccountTypeStore(),
+        onReach: () => reached = true,
+      )(req('POST', '/ingest', uid: adminUid));
 
-      expect(response.statusCode, 403);
-    });
-
-    test('matches the uid exactly, not by prefix or case', () async {
-      for (final uid in ['admin-ui', 'admin-uid-2', 'ADMIN-UID', ' admin-uid']) {
-        final response = await guard()(req('POST', '/ingest', uid: uid));
-        expect(response.statusCode, 403, reason: 'uid "$uid" should not be admin');
-      }
+      expect(response.statusCode, 503);
+      expect((await bodyOf(response))['code'], 'account_lookup_failed');
+      expect(reached, isFalse);
     });
   });
 
   group('requireSubscriber', () {
-    Handler guard() => requireSubscriber(adminUids: admins, subscriberUids: const {'sub-uid'})
-        .call((_) => Response.ok('reached'));
+    Handler guard() => requireSubscriber(types).call((_) => Response.ok('reached'));
 
-    test('lets a subscriber through', () async {
-      expect((await guard()(req('POST', '/recommend', uid: 'sub-uid'))).statusCode, 200);
-    });
-
-    test('lets an admin through without being listed', () async {
+    test('lets subscribers and admins through', () async {
+      expect((await guard()(req('POST', '/recommend', uid: subscriberUid))).statusCode, 200);
       expect((await guard()(req('POST', '/recommend', uid: adminUid))).statusCode, 200);
     });
 
-    test('rejects everyone else with 403 not_subscriber', () async {
-      final response = await guard()(req('POST', '/recommend'));
-      expect(response.statusCode, 403);
-      expect((await bodyOf(response))['code'], 'not_subscriber');
+    test('rejects basic accounts with 403 not_subscriber', () async {
+      for (final uid in ['basic-uid', 'no-document-uid']) {
+        final response = await guard()(req('POST', '/recommend', uid: uid));
+        expect(response.statusCode, 403);
+        expect((await bodyOf(response))['code'], 'not_subscriber');
+      }
     });
   });
 
   group('GET /me', () {
-    test('reports subscribers, and admins as subscribers', () async {
-      final handler = meHandler(adminUids: admins, subscriberUids: const {'sub-uid'});
-      Future<MeResponse> me(String uid) async =>
-          MeResponse.fromJson(await bodyOf(await handler(req('GET', '/me', uid: uid))));
+    Future<MeResponse> me(String uid) async => MeResponse.fromJson(
+          await bodyOf(await meHandler(accountTypes: types)(req('GET', '/me', uid: uid))),
+        );
 
-      expect((await me('sub-uid')).isSubscriber, isTrue);
-      expect((await me('sub-uid')).isAdmin, isFalse);
-      expect((await me(adminUid)).isSubscriber, isTrue);
-      expect((await me('ordinary-user')).isSubscriber, isFalse);
+    test('reports each account type', () async {
+      expect((await me(adminUid)).accountType, AccountType.admin);
+      expect((await me(subscriberUid)).accountType, AccountType.subscriber);
+      expect((await me('basic-uid')).accountType, AccountType.basic);
+      expect((await me('no-document-uid')).accountType, AccountType.basic);
+      expect((await me(adminUid)).uid, adminUid);
     });
 
-    test('reports an admin as such', () async {
-      final response = await meHandler(adminUids: admins)(req('GET', '/me', uid: adminUid));
-      final parsed = MeResponse.fromJson(await bodyOf(response));
-
-      expect(parsed.uid, adminUid);
-      expect(parsed.isAdmin, isTrue);
-    });
-
-    test('answers a non-admin rather than rejecting them', () async {
-      // The app needs to be able to ask and be told no; a 403 here would make
-      // "am I an admin" indistinguishable from "the endpoint is broken".
-      final response = await meHandler(adminUids: admins)(req('GET', '/me'));
-      final parsed = MeResponse.fromJson(await bodyOf(response));
-
-      expect(response.statusCode, 200);
-      expect(parsed.uid, 'ordinary-user');
-      expect(parsed.isAdmin, isFalse);
+    test('a failed lookup is a 503, not a basic account', () async {
+      final response = await meHandler(accountTypes: FailingAccountTypeStore())(
+        req('GET', '/me'),
+      );
+      expect(response.statusCode, 503);
     });
   });
 
-  group('AppConfig admin parsing', () {
-    AppConfig configWith(String adminUids) => AppConfig.fromEnv(Env({
-          'FIREBASE_PROJECT_ID': 'p',
-          'ANTHROPIC_API_KEY': 'sk-ant-123',
-          'VOYAGE_API_KEY': 'pa-123',
-          'ALLOWED_ORIGINS': 'http://localhost:3000',
-          'ADMIN_UIDS': adminUids,
-        }));
+  group('FirestoreAccountTypeStore', () {
+    late List<http.Request> requests;
 
-    test('splits and trims a list', () {
-      final config = configWith(' uid-a , uid-b ,');
+    FirestoreAccountTypeStore storeAnswering(http.Response Function(http.Request) answer,
+        {DateTime Function()? now}) {
+      requests = [];
+      return FirestoreAccountTypeStore(
+        projectId: 'my-project',
+        now: now,
+        client: MockClient((request) async {
+          requests.add(request);
+          return answer(request);
+        }),
+      );
+    }
 
-      expect(config.adminUids, {'uid-a', 'uid-b'});
-      expect(config.isAdmin('uid-a'), isTrue);
-      expect(config.isAdmin('uid-c'), isFalse);
+    http.Response doc(Object? value) => http.Response(
+          jsonEncode({
+            'name': 'projects/my-project/databases/(default)/documents/users/u1',
+            'fields': value == null ? {} : {'account_type': {'stringValue': value}},
+          }),
+          200,
+        );
+
+    test("reads the caller's own document with the caller's token", () async {
+      final store = storeAnswering((_) => doc('admin'));
+
+      expect(await store.accountTypeOf('u1', idToken: 'tok'), AccountType.admin);
+      expect(requests.single.headers['authorization'], 'Bearer tok');
+      expect(
+        requests.single.url.path,
+        '/v1/projects/my-project/databases/(default)/documents/users/u1',
+      );
     });
 
-    test('an unset value means no admins, not all admins', () {
-      // Fail closed: a missing ADMIN_UIDS must not open the corpus to everyone.
-      final config = AppConfig.fromEnv(Env({
-        'FIREBASE_PROJECT_ID': 'p',
-        'ANTHROPIC_API_KEY': 'sk-ant-123',
-        'VOYAGE_API_KEY': 'pa-123',
-        'ALLOWED_ORIGINS': 'http://localhost:3000',
-      }));
+    test('a missing document, field or unknown value is basic', () async {
+      expect(
+        await storeAnswering((_) => http.Response('{}', 404)).accountTypeOf('u1', idToken: 't'),
+        AccountType.basic,
+      );
+      expect(await storeAnswering((_) => doc(null)).accountTypeOf('u1', idToken: 't'),
+          AccountType.basic);
+      expect(await storeAnswering((_) => doc('ADMIN')).accountTypeOf('u1', idToken: 't'),
+          AccountType.basic);
+    });
 
-      expect(config.adminUids, isEmpty);
-      expect(config.isAdmin('anyone'), isFalse);
+    test('any other failure throws rather than guessing', () async {
+      final store = storeAnswering((_) => http.Response('denied', 403));
+      await expectLater(store.accountTypeOf('u1', idToken: 't'), throwsA(isA<FirestoreException>()));
+    });
+
+    test('reuses an answer briefly, then asks again', () async {
+      var clock = DateTime(2026, 12, 17, 12);
+      final store = storeAnswering((_) => doc('subscriber'), now: () => clock);
+
+      await store.accountTypeOf('u1', idToken: 't');
+      await store.accountTypeOf('u1', idToken: 't');
+      expect(requests, hasLength(1));
+
+      clock = clock.add(const Duration(seconds: 31));
+      await store.accountTypeOf('u1', idToken: 't');
+      expect(requests, hasLength(2));
     });
   });
 }

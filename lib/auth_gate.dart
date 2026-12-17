@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import 'main_shell.dart';
+import 'services/account_status.dart';
 
 /// Shows the app to everyone. Guests get the sections that need no account;
 /// the others send them to create one (see [AppSection.guestPrompt]).
@@ -18,7 +19,13 @@ class AuthGate extends StatelessWidget {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(body: Center(child: CircularProgressIndicator()));
         }
-        return MainShell(signedIn: snapshot.data != null);
+        final user = snapshot.data;
+        if (user != null) {
+          // Creates the users/{uid} document for a new account straight
+          // away, and warms the cache for the first subscriber check.
+          AccountStatus.me().ignore();
+        }
+        return MainShell(signedIn: user != null);
       },
     );
   }
