@@ -29,11 +29,12 @@ void main() {
       opened = [];
     });
 
-    Widget quiz(List<Map<String, dynamic>> questions) => MaterialApp(
+    Widget quiz(List<Map<String, dynamic>> questions, {bool restore = false}) => MaterialApp(
       home: Scaffold(
         body: FutureQuestionBuilder(
           questionaire_ID: 'quiz1',
           userId: 'u1',
+          restoreSavedAnswers: restore,
           loadQuestions: (_) async => questions,
           saveAnswers: ({required userId, required questionnaireId, required answers}) async {
             saves.add(SaveCall(questionnaireId, answers));
@@ -138,6 +139,19 @@ void main() {
         ['from another quiz', 'a', 'b'],
         reason: 'latest answers only, and nothing from inactive questionnaires',
       );
+    });
+    testWidgets('reopening a quiz fills in the latest saved answers', (tester) async {
+      await tester.pumpWidget(quiz(textQuestions(2), restore: true));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Your last saved answers are filled in.'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'stale'), findsOneWidget);
+
+      // A restored answer counts: saving now stores it without retyping.
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(saves.single.answers.keys, ['q0']);
+      expect(saves.single.answers['q0']!.value, 'stale');
     });
   });
 

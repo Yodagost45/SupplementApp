@@ -371,6 +371,7 @@ class FutureQuestionBuilder extends StatefulWidget {
     this.saveAnswers = saveAnswersToFirestore,
     this.combinedSources = const CombinedAnswerSources(),
     this.openResults,
+    this.restoreSavedAnswers = true,
   });
 
   final String questionaire_ID;
@@ -380,6 +381,10 @@ class FutureQuestionBuilder extends StatefulWidget {
   final QuestionnaireQuestionsLoader loadQuestions;
   final AnswersSaver saveAnswers;
   final CombinedAnswerSources combinedSources;
+
+  /// Fills in the user's latest saved answers. Saved answers are read through
+  /// [combinedSources]'s `loadSavedAnswers`.
+  final bool restoreSavedAnswers;
 
   /// Shows the analysis once answers are saved. Null replaces this screen
   /// with a [RecommendationScreen]; tests pass a fake.
@@ -393,8 +398,32 @@ class _FutureQuestionBuilderState extends State<FutureQuestionBuilder> {
   final ScrollController _scrollController = ScrollController();
   final Map<String, QuestionResponse> _answers = <String, QuestionResponse>{};
   _QuizAction? _busy;
-  late final Future<List<Map<String, dynamic>>> _questionsFuture =
-      widget.loadQuestions(widget.questionaire_ID);
+  late final Future<List<Map<String, dynamic>>> _questionsFuture = _load();
+
+  /// The latest saved answer to each question of this quiz, shown on open.
+  Map<String, QuestionResponse> _restored = const {};
+
+  Future<List<Map<String, dynamic>>> _load() async {
+    // Both reads at once. The saved-answers read never throws, so it can wait
+    // unobserved while the questions load.
+    final saved = widget.restoreSavedAnswers
+        ? _loadRestored()
+        : Future.value(const <String, QuestionResponse>{});
+    final questions = await widget.loadQuestions(widget.questionaire_ID);
+    _restored = await saved;
+    return questions;
+  }
+
+  Future<Map<String, QuestionResponse>> _loadRestored() async {
+    try {
+      final saved = await widget.combinedSources.loadSavedAnswers(widget.userId);
+      return saved[widget.questionaire_ID] ?? const {};
+    } catch (e) {
+      // The quiz is still answerable from scratch; don't block it.
+      print('[Questions] could not load saved answers: $e');
+      return const {};
+    }
+  }
 
   @override
   void dispose() {
@@ -538,10 +567,20 @@ class _FutureQuestionBuilderState extends State<FutureQuestionBuilder> {
                   controller: _scrollController,
                   child: Column(
                     children: [
+                      if (_restored.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                          child: Text(
+                            'Your last saved answers are filled in.',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
                       for (var i = 0; i < data.length; i++) ...[
                         QuestionWidget(
                           key: ValueKey(data[i]['_question_id']),
                           question: data[i],
+                          initialAnswer: _restored[data[i]['_question_id']],
                           onAnswerChanged: (answer) => _setAnswer(
                             data[i]['_question_id'] as String,
                             answer,
