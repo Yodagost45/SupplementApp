@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_ui_auth/firebase_ui_auth.dart';
 import 'package:flutter/material.dart';
@@ -10,15 +9,40 @@ import 'screens/admin_files_screen.dart';
 import 'screens/admin_questionnaires_screen.dart';
 import 'screens/recommendation_screen.dart';
 import 'screens/generate_results_button.dart';
+import 'screens/profile_widgets.dart';
 import 'services/answers_repository.dart';
 import 'services/questionnaire_repository.dart';
 import 'services/rag_api_client.dart';
 
+/// The profile page: who you are, your stats, and five tabs of your stuff.
+///
+/// Replaces both the old home page and the old profile screen. Account
+/// settings (the old profile screen) open from Edit profile; sign out and
+/// the admin tools live in the menu at the top right.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.loadQuestionnaires = fetchQuestionnaires});
+  const HomeScreen({
+    super.key,
+    this.loadQuestionnaires = fetchQuestionnaires,
+    this.loadMe,
+    this.user,
+    this.stats = const ProfileStats(),
+    this.today,
+  });
 
   /// Injectable so widget tests need no Firestore.
   final QuestionnaireListLoader loadQuestionnaires;
+
+  /// Null asks the backend. Tests pass their own.
+  final Future<MeResponse> Function()? loadMe;
+
+  /// Null reads the signed-in Firebase user. Tests pass their own.
+  final ProfileUser? user;
+
+  /// Zero for everyone until these are tracked.
+  final ProfileStats stats;
+
+  /// For the calendar tab. Null means now.
+  final DateTime? today;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -29,10 +53,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Cached so the admin check happens once per visit to this screen rather
   /// than on every rebuild.
-  late Future<MeResponse> _me = _api.me();
+  late Future<MeResponse> _me = _loadMe();
 
-  /// Every questionnaire, one button each.
+  /// Every questionnaire, one row each.
   late Future<List<QuestionnaireSummary>> _questionnaires = widget.loadQuestionnaires();
+
+  late final ProfileUser _user = widget.user ?? ProfileUser.current();
+
+  Future<MeResponse> _loadMe() => (widget.loadMe ?? _api.me)();
 
   void _reloadQuestionnaires() {
     setState(() {
@@ -51,119 +79,181 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) _reloadQuestionnaires();
   }
 
+  void _openAdminFiles() {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (context) => AdminFilesScreen(api: _api)),
+    );
+  }
+
   void _recheckAdmin() {
     setState(() {
-      _me = _api.me();
+      _me = _loadMe();
     });
   }
 
-  @override
-  void dispose() {
-    _api.close();
-    super.dispose();
+  /// The account settings screen from FirebaseUI: name, sign-in methods,
+  /// delete account. This was the old profile page.
+  void _openAccountSettings() {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (context) => ProfileScreen(
+          appBar: AppBar(title: const Text('Edit profile')),
+          actions: [
+            SignedOutAction((context) {
+              Navigator.of(context).pop();
+            }),
+          ],
+        ),
+      ),
+    );
   }
+
+  Future<void> _openMenu() async {
+    final me = await _me.then<MeResponse?>((m) => m, onError: (_) => null);
+    if (!mounted) return;
+    final isAdmin = me?.isAdmin == true;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (isAdmin) ...[
+              ListTile(
+                leading: const Icon(Icons.library_books_outlined),
+                title: const Text('Manage documents'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _openAdminFiles();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.edit_note),
+                title: const Text('Edit questionnaires'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _openQuestionnaireEditor();
+                },
+              ),
+              const Divider(),
+            ],
+            ListTile(
+              leading: const Icon(Icons.logout),
+              title: const Text('Sign out'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                FirebaseAuth.instance.signOut();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// One tab's content, under the pinned tab bar.
+  Widget _tab(String key, List<Widget> children) => Builder(
+        builder: (context) => CustomScrollView(
+          key: PageStorageKey<String>(key),
+          slivers: [
+            SliverOverlapInjector(
+              handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
+            ),
+            SliverList(delegate: SliverChildListDelegate(children)),
+          ],
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.person),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute<ProfileScreen>(
-                  builder: (context) => ProfileScreen(
-                    appBar: AppBar(title: const Text('User Profile')),
-                    actions: [
-                      SignedOutAction((context) {
-                        Navigator.of(context).pop();
-                      }),
-                    ],
-                    children: [
-                      const Divider(),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 8),
-                        child: GenerateResultsButton(),
-                      ),
-                      const Divider(),
-                      Padding(
-                        padding: const EdgeInsets.all(2),
-                        child: AspectRatio(
-                          aspectRatio: 1,
-                          child: Image.asset('assets/flutterfire_300x.png'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
+    return DefaultTabController(
+      length: profileTabs.length,
+      child: Scaffold(
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          title: Text(
+            _user.username,
+            style: const TextStyle(fontWeight: FontWeight.bold),
           ),
-        ],
-        automaticallyImplyLeading: false,
-      ),
-      // Scrollable: the column grows when the backend-unreachable card
-      // appears, and on a short screen that pushed content off the bottom.
-      body: SingleChildScrollView(
-        child: Center(
-          child: Column(
-            children: [
-            SizedBox(width: 250, child: Image.asset('assets/dash.png')),
-            Text('Welcome!', style: Theme.of(context).textTheme.displaySmall),
-            const MyIncrementButton(title: 'Increment'),
-            FutureBuilder<List<QuestionnaireSummary>>(
-              future: _questionnaires,
-              builder: (context, snapshot) => _QuestionnaireButtons(
-                snapshot: snapshot,
-                onRetry: _reloadQuestionnaires,
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.menu),
+              tooltip: 'Menu',
+              onPressed: _openMenu,
+            ),
+          ],
+        ),
+        body: NestedScrollView(
+          headerSliverBuilder: (context, innerBoxIsScrolled) => [
+            SliverToBoxAdapter(
+              child: Column(
+                children: [
+                  ProfileHeader(
+                    user: _user,
+                    stats: widget.stats,
+                    onEditProfile: _openAccountSettings,
+                    generateResults: const GenerateResultsButton(compact: true),
+                  ),
+                  FutureBuilder<MeResponse>(
+                    future: _me,
+                    builder: (context, snapshot) {
+                      // A failed /me must not look the same as "you are not
+                      // an admin". Hiding both silently makes a misconfigured
+                      // backend indistinguishable from working correctly,
+                      // which is exactly the wrong thing to be quiet about.
+                      if (snapshot.hasError) {
+                        return _BackendUnreachable(
+                          error: snapshot.error!,
+                          onRetry: _recheckAdmin,
+                        );
+                      }
+                      return const SizedBox.shrink();
+                    },
+                  ),
+                ],
               ),
             ),
-            FutureBuilder<MeResponse>(
-              future: _me,
-              builder: (context, snapshot) {
-                // A failed /me must not look the same as "you are not an
-                // admin". Hiding both silently makes a misconfigured backend
-                // indistinguishable from working correctly, which is exactly
-                // the wrong thing to be quiet about.
-                if (snapshot.hasError) {
-                  return _BackendUnreachable(
-                    error: snapshot.error!,
-                    onRetry: _recheckAdmin,
-                  );
-                }
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const SizedBox.shrink();
-                }
-                if (snapshot.data?.isAdmin != true) {
-                  return const SizedBox.shrink();
-                }
-                return Column(
-                  children: [
-                    ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (context) => AdminFilesScreen(api: _api),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.library_books_outlined),
-                      label: const Text('Manage documents'),
-                    ),
-                    const SizedBox(height: 8),
-                    ElevatedButton.icon(
-                      onPressed: _openQuestionnaireEditor,
-                      icon: const Icon(Icons.edit_note),
-                      label: const Text('Edit questionnaires'),
-                    ),
-                  ],
-                );
-              },
+            SliverOverlapAbsorber(
+              handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
+              sliver: const SliverPersistentHeader(
+                pinned: true,
+                delegate: ProfileTabBarDelegate(),
+              ),
             ),
-              const SignOutButton(),
+          ],
+          body: TabBarView(
+            children: [
+              _tab('quizzes', [
+                FutureBuilder<List<QuestionnaireSummary>>(
+                  future: _questionnaires,
+                  builder: (context, snapshot) => _QuestionnaireList(
+                    snapshot: snapshot,
+                    onRetry: _reloadQuestionnaires,
+                  ),
+                ),
+              ]),
+              _tab('answers', const [
+                ProfileEmptyTab(
+                  icon: Icons.auto_awesome_outlined,
+                  message: 'Results you generate will be listed here.',
+                ),
+              ]),
+              _tab('searches', const [
+                ProfileEmptyTab(
+                  icon: Icons.history,
+                  message: 'Your past searches will be listed here.',
+                ),
+              ]),
+              _tab('posts', const [
+                ProfileEmptyTab(
+                  icon: Icons.chat_bubble_outline,
+                  message: 'Your posts and comments will be listed here.',
+                ),
+              ]),
+              _tab('stats', [CalendarStatsTab(today: widget.today)]),
             ],
           ),
         ),
@@ -172,9 +262,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-/// One button per questionnaire, each labelled with its title.
-class _QuestionnaireButtons extends StatelessWidget {
-  const _QuestionnaireButtons({required this.snapshot, required this.onRetry});
+/// One row per questionnaire, each labelled with its title.
+class _QuestionnaireList extends StatelessWidget {
+  const _QuestionnaireList({required this.snapshot, required this.onRetry});
 
   final AsyncSnapshot<List<QuestionnaireSummary>> snapshot;
   final VoidCallback onRetry;
@@ -183,7 +273,7 @@ class _QuestionnaireButtons extends StatelessWidget {
   Widget build(BuildContext context) {
     if (snapshot.hasError) {
       return Padding(
-        padding: const EdgeInsets.all(8),
+        padding: const EdgeInsets.all(16),
         child: Column(
           children: [
             Text('Could not load questionnaires: ${snapshot.error}', textAlign: TextAlign.center),
@@ -194,42 +284,63 @@ class _QuestionnaireButtons extends StatelessWidget {
     }
     if (snapshot.connectionState != ConnectionState.done) {
       return const Padding(
-        padding: EdgeInsets.all(8),
-        child: CircularProgressIndicator(),
+        padding: EdgeInsets.all(24),
+        child: Center(child: CircularProgressIndicator()),
       );
     }
 
     final questionnaires = snapshot.data ?? const <QuestionnaireSummary>[];
     if (questionnaires.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.all(8),
-        child: Text('No questionnaires are available yet.'),
+      return const ProfileEmptyTab(
+        icon: Icons.checklist,
+        message: 'No questionnaires are available yet.',
       );
     }
 
+    final scheme = Theme.of(context).colorScheme;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Text(
+            'Quizzes you can take',
+            style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+          ),
+        ),
         for (final questionnaire in questionnaires)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: ElevatedButton(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (context) => QuestionaireScreen(
-                      // Empty means untitled; null makes the screen fall back
-                      // to its own generic heading.
-                      title: questionnaire.title.isEmpty ? null : questionnaire.title,
-                      questionaire_ID: questionnaire.id,
-                    ),
-                  ),
-                );
-              },
-              child: Text(
-                questionnaire.title.isEmpty ? 'Untitled questionnaire' : questionnaire.title,
+          ListTile(
+            leading: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: scheme.primaryContainer,
+                borderRadius: BorderRadius.circular(10),
               ),
+              child: Icon(Icons.quiz_outlined, color: scheme.onPrimaryContainer),
             ),
+            title: Text(
+              questionnaire.title.isEmpty ? 'Untitled questionnaire' : questionnaire.title,
+            ),
+            subtitle: Text(
+              questionnaire.questionCount == 1
+                  ? '1 question'
+                  : '${questionnaire.questionCount} questions',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (context) => QuestionaireScreen(
+                    // Empty means untitled; null makes the screen fall back
+                    // to its own generic heading.
+                    title: questionnaire.title.isEmpty ? null : questionnaire.title,
+                    questionaire_ID: questionnaire.id,
+                  ),
+                ),
+              );
+            },
           ),
       ],
     );
@@ -673,114 +784,5 @@ class _QuizActionBar extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-class MyIncrementButton extends StatefulWidget {
-  const MyIncrementButton({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
-
-  @override
-  State<MyIncrementButton> createState() => _MyIncrementButtonState();
-}
-
-class _MyIncrementButtonState extends State<MyIncrementButton> {
-  int _counter = 0; // Set state based on current increment stored in database
-
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-
-      if (FirebaseAuth.instance.currentUser != null) {
-        var db = FirebaseFirestore.instance;
-        db
-            .collection('users')
-            .doc(FirebaseAuth.instance.currentUser?.uid)
-            .get()
-            .then((doc) {
-              final data = doc.data();
-              print(data);
-              if (data != null) {
-                _counter = data['increment'];
-              }
-              _counter++;
-              // Create a new user with a first and last name
-              final user = <String, dynamic>{
-                'ID': FirebaseAuth.instance.currentUser?.uid,
-                'increment': _counter,
-              };
-
-              // Add a new document with a generated ID
-
-              db
-                  .collection('users')
-                  .doc(FirebaseAuth.instance.currentUser?.uid)
-                  .set(user, SetOptions(merge: true));
-            }, onError: (e) => print("Error getting document: $e"));
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return ElevatedButton(
-      onPressed: _incrementCounter,
-      child: const Icon(Icons.add),
-    );
-    // return Scaffold(
-
-    //   body: Center(
-    //     // Center is a layout widget. It takes a single child and positions it
-    //     // in the middle of the parent.
-    //     child: Column(
-    //       // Column is also a layout widget. It takes a list of children and
-    //       // arranges them vertically. By default, it sizes itself to fit its
-    //       // children horizontally, and tries to be as tall as its parent.
-    //       //
-    //       // Column has various properties to control how it sizes itself and
-    //       // how it positions its children. Here we use mainAxisAlignment to
-    //       // center the children vertically; the main axis here is the vertical
-    //       // axis because Columns are vertical (the cross axis would be
-    //       // horizontal).
-    //       //
-    //       // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-    //       // action in the IDE, or press "p" in the console), to see the
-    //       // wireframe for each widget.
-    //       mainAxisAlignment: .center,
-    //       children: [
-    //         const Text('You have pushed the button this many times:'),
-    //         Text(
-    //           '$_counter',
-    //           style: Theme.of(context).textTheme.headlineMedium,
-    //         ),
-    //       ],
-    //     ),
-    //   ),
-    //   floatingActionButton: FloatingActionButton(
-    //     onPressed: _incrementCounter,
-    //     tooltip: 'Increment',
-    //     child: const Icon(Icons.add),
-    //   ),
-    // );
   }
 }
