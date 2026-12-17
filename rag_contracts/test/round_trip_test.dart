@@ -239,8 +239,16 @@ void main() {
   });
 
   test('MeResponse round-trips and defaults to non-admin', () {
-    expect(reencode(const MeResponse(uid: 'u1', isAdmin: true), MeResponse.fromJson).isAdmin, isTrue);
-    expect(MeResponse.fromJson(const {}).isAdmin, isFalse);
+    for (final type in AccountType.values) {
+      expect(reencode(MeResponse(uid: 'u1', accountType: type), MeResponse.fromJson).accountType, type);
+    }
+    expect(MeResponse.fromJson(const {}).accountType, AccountType.basic);
+    expect(MeResponse.fromJson(const {'isAdmin': true}).accountType, AccountType.admin);
+    expect(AccountType.parse('Admin'), AccountType.basic);
+    expect(AccountType.parse(null), AccountType.basic);
+    expect(AccountType.admin.isSubscriber, isTrue);
+    expect(AccountType.subscriber.isAdmin, isFalse);
+    expect(AccountType.basic.isSubscriber, isFalse);
   });
 
   test('FileSummary keeps createdAt in UTC across a round trip', () {
