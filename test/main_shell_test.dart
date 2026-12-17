@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:firebase_auth_flutterfire_ui/auth_screens.dart';
 import 'package:firebase_auth_flutterfire_ui/main_shell.dart';
 import 'package:flutter/material.dart';
@@ -22,13 +20,15 @@ List<AppSection> testSections() => [
 void main() {
   Widget shell({
     bool signedIn = true,
-    Future<bool> Function(BuildContext, String)? openSignUp,
   }) =>
       MaterialApp(
         home: MainShell(
           signedIn: signedIn,
           sections: testSections(),
-          openSignUp: openSignUp ?? (_, __) async => false,
+          signUpBuilder: (_, prompt) => SignUpPopup(
+            prompt: prompt,
+            form: const Text('sign-up form'),
+          ),
         ),
       );
 
@@ -92,31 +92,52 @@ void main() {
       expect(find.widgetWithText(AppBar, 'Search'), findsOneWidget);
     });
 
-    testWidgets('tapping Calendar or Profile asks them to sign up instead', (tester) async {
-      final prompts = <String>[];
-      await tester.pumpWidget(shell(
-        signedIn: false,
-        openSignUp: (_, prompt) async {
-          prompts.add(prompt);
-          return false;
-        },
-      ));
+    testWidgets('Calendar and Profile show the sign-up pop-up over the page', (tester) async {
+      await tester.pumpWidget(shell(signedIn: false));
 
       await tester.tap(find.byIcon(Icons.calendar_month_outlined));
       await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Calendar'), findsOneWidget);
+      expect(find.text(appSections[3].guestPrompt!), findsOneWidget);
+      expect(find.text('sign-up form'), findsOneWidget);
+      expect(find.text('Coming soon'), findsNothing);
+
       await tester.tap(find.byIcon(Icons.person_outline));
       await tester.pumpAndSettle();
-
-      expect(prompts, [appSections[3].guestPrompt, appSections[4].guestPrompt]);
-      // Backing out leaves them where they were.
-      expect(find.widgetWithText(AppBar, 'News feed'), findsOneWidget);
+      expect(find.text(appSections[4].guestPrompt!), findsOneWidget);
+      // The real profile is not built for a guest.
       expect(find.text('profile page'), findsNothing);
     });
 
-    testWidgets('goes to the section once signed up', (tester) async {
-      await tester.pumpWidget(shell(signedIn: false, openSignUp: (_, __) async => true));
+    testWidgets("the pop-up can't be dismissed, but the bar still works", (tester) async {
+      await tester.pumpWidget(shell(signedIn: false));
       await tester.tap(find.byIcon(Icons.person_outline));
       await tester.pumpAndSettle();
+
+      // Tapping the dimmed area around the pop-up does nothing.
+      await tester.tapAt(const Offset(5, 100));
+      await tester.pumpAndSettle();
+      expect(find.text(appSections[4].guestPrompt!), findsOneWidget);
+      final barrier = tester.widget<ModalBarrier>(
+        find.descendant(of: find.byType(Stack), matching: find.byType(ModalBarrier)).last,
+      );
+      expect(barrier.dismissible, isFalse);
+
+      await tester.tap(find.byIcon(Icons.search_outlined));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Search'), findsOneWidget);
+      expect(find.text(appSections[4].guestPrompt!), findsNothing);
+    });
+
+    testWidgets('signing in removes the pop-up and shows the section', (tester) async {
+      await tester.pumpWidget(shell(signedIn: false));
+      await tester.tap(find.byIcon(Icons.person_outline));
+      await tester.pumpAndSettle();
+      expect(find.text('sign-up form'), findsOneWidget);
+
+      await tester.pumpWidget(shell());
+      await tester.pumpAndSettle();
+      expect(find.text('sign-up form'), findsNothing);
       expect(find.text('profile page'), findsOneWidget);
     });
 
@@ -131,40 +152,15 @@ void main() {
     });
   });
 
-  group('SignUpPromptScreen', () {
-    testWidgets('shows the prompt and pops with true once signed in', (tester) async {
-      final auth = StreamController<Object?>();
-      addTearDown(auth.close);
-      bool? result;
-
-      await tester.pumpWidget(MaterialApp(
-        home: Builder(
-          builder: (context) => TextButton(
-            onPressed: () async {
-              result = await Navigator.of(context).push<bool>(MaterialPageRoute(
-                builder: (_) => SignUpPromptScreen(
-                  prompt: 'Create an account!',
-                  authChanges: auth.stream,
-                  form: const Text('Create an account!'),
-                ),
-              ));
-            },
-            child: const Text('go'),
-          ),
-        ),
-      ));
-      await tester.tap(find.text('go'));
-      await tester.pumpAndSettle();
-      expect(find.text('Create an account!'), findsOneWidget);
-
-      auth.add(null); // still a guest
-      await tester.pumpAndSettle();
-      expect(result, isNull);
-
-      auth.add('a user');
-      await tester.pumpAndSettle();
-      expect(result, isTrue);
-      expect(find.text('go'), findsOneWidget);
-    });
+  testWidgets('SignUpPopup shows the prompt above the form, with no close button', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: SignUpPopup(prompt: 'Create an account!', form: Text('form')),
+      ),
+    ));
+    expect(find.text('Create an account!'), findsOneWidget);
+    expect(find.text('form'), findsOneWidget);
+    expect(find.byType(CloseButton), findsNothing);
+    expect(find.byType(BackButton), findsNothing);
   });
 }
