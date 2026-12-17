@@ -44,7 +44,8 @@ cp backend/.env.example backend/.env
 
 `FIREBASE_PROJECT_ID` decides whose ID tokens are trusted. `VOYAGE_API_KEY` and
 `ANTHROPIC_API_KEY` must both be real, and the Anthropic account needs a credit
-balance. `ADMIN_UIDS` decides who may write to the corpus.
+balance. `ADMIN_UIDS` decides who may write to the corpus, and
+`SUBSCRIBER_UIDS` who may generate results (admins always may).
 
 ```bash
 cd backend && dart run bin/server.dart
@@ -66,8 +67,10 @@ Three tiers, and which tier a route lands in is the main security decision in
 this codebase:
 
 - **public** — `/health` only.
-- **signed-in** — any valid Firebase ID token. Reads the corpus indirectly by
-  asking for recommendations.
+- **signed-in** — any valid Firebase ID token. `/me` only.
+- **subscriber** — a uid listed in `SUBSCRIBER_UIDS`, or any admin. Reads the
+  corpus indirectly by asking for recommendations (`POST /recommend`);
+  anyone else gets 403 `not_subscriber`. `/me` reports it as `isSubscriber`.
 - **admin** — a uid listed in `ADMIN_UIDS`. Writes the corpus.
 
 `requireAuth` is applied **once in front of the whole cascade**, not per tier,

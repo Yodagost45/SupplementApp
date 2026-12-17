@@ -2,15 +2,19 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:rag_contracts/rag_contracts.dart';
 
+import '../services/account_status.dart';
 import '../services/answers_repository.dart';
 import '../services/rag_api_client.dart';
 import 'recommendation_screen.dart';
+import 'subscribe_screen.dart';
 
 /// Generates results from the user's most recent saved answer to every
 /// question of every active questionnaire, for the profile page.
 ///
 /// A quiz saved part-way through still counts for the questions that were
 /// answered.
+///
+/// Subscribers only: anyone else is sent to subscribe.
 class GenerateResultsButton extends StatefulWidget {
   const GenerateResultsButton({
     super.key,
@@ -18,7 +22,15 @@ class GenerateResultsButton extends StatefulWidget {
     this.sources = const CombinedAnswerSources(),
     this.openResults,
     this.compact = false,
+    this.loadMe = AccountStatus.me,
+    this.openSubscribe = openSubscribeScreen,
   });
+
+  /// Says whether the user is a subscriber.
+  final MeLoader loadMe;
+
+  /// Where a non-subscriber is sent.
+  final void Function(BuildContext context) openSubscribe;
 
   /// True drops the caption under the button, for the profile header.
   final bool compact;
@@ -48,6 +60,23 @@ class _GenerateResultsButtonState extends State<GenerateResultsButton> {
     }
 
     setState(() => _loading = true);
+    final bool isSubscriber;
+    try {
+      isSubscriber = (await widget.loadMe()).isSubscriber;
+    } catch (e) {
+      print('[ProfileResults] could not check subscription: $e');
+      if (!mounted) return;
+      setState(() => _loading = false);
+      messenger.showSnackBar(SnackBar(content: Text('Could not check your subscription: $e')));
+      return;
+    }
+    if (!mounted) return;
+    if (!isSubscriber) {
+      setState(() => _loading = false);
+      widget.openSubscribe(context);
+      return;
+    }
+
     final RecommendationRequest request;
     try {
       request = await widget.sources.build(userId);

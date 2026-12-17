@@ -7,6 +7,7 @@ import 'package:rag_contracts/rag_contracts.dart';
 void main() {
   Widget profile({
     bool isAdmin = false,
+    bool isSubscriber = true,
     ProfileUser? user,
     Future<MeResponse> Function()? loadMe,
   }) => MaterialApp(
@@ -18,7 +19,8 @@ void main() {
           questionCount: 3,
         ),
       ],
-      loadMe: loadMe ?? () async => MeResponse(uid: 'u1', isAdmin: isAdmin),
+      loadMe: loadMe ??
+          () async => MeResponse(uid: 'u1', isAdmin: isAdmin, isSubscriber: isSubscriber),
       user:
           user ??
           const ProfileUser(
@@ -88,6 +90,20 @@ void main() {
     expect(find.byType(Tab), findsNWidgets(5));
     expect(find.text('Quizzes you can take'), findsOneWidget);
     expect(find.text('Sleep and energy check'), findsOneWidget);
+  });
+
+  testWidgets('calendar stats ask non-subscribers to subscribe', (tester) async {
+    await tester.pumpWidget(profile(isSubscriber: false));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.calendar_month_outlined).first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Calendar stats are for subscribers'), findsOneWidget);
+    expect(find.text('December 2026'), findsNothing);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Subscribe'));
+    await tester.pumpAndSettle();
+    expect(find.text('Subscriptions are coming soon'), findsOneWidget);
   });
 
   testWidgets('each tab shows its own content', (tester) async {

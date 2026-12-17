@@ -87,6 +87,7 @@ Edit `backend/.env`:
 | `ANTHROPIC_API_KEY` | Your real Anthropic key |
 | `VOYAGE_API_KEY` | Your real Voyage key |
 | `ADMIN_UIDS` | Your Firebase uid (Firebase console → Authentication), so you can manage documents and questionnaires |
+| `SUBSCRIBER_UIDS` | Optional. Uids of subscribers, who may generate results and see calendar stats. Admins always count as subscribers. Until payments exist, this list is how someone subscribes |
 | `GOOGLE_APPLICATION_CREDENTIALS` | Optional. Absolute path to a service-account key **outside** this repo. Without it the questionnaire editor answers 503 and everything else works |
 
 The other values work as they are for local development. Then, in its own

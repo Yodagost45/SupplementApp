@@ -60,6 +60,29 @@ Middleware requireAuth(FirebaseTokenVerifier verifier) {
   };
 }
 
+/// Rejects any caller who is neither a subscriber nor an admin.
+///
+/// Layered *after* [requireAuth]. Guards the routes that cost money to run,
+/// so the app hiding a button is not the only thing in the way.
+Middleware requireSubscriber({
+  required Set<String> adminUids,
+  required Set<String> subscriberUids,
+}) {
+  return (Handler inner) {
+    return (Request request) async {
+      final uid = request.uid;
+      if (!adminUids.contains(uid) && !subscriberUids.contains(uid)) {
+        return errorResponse(
+          403,
+          'not_subscriber',
+          'Generating results needs a subscription.',
+        );
+      }
+      return inner(request);
+    };
+  };
+}
+
 /// Rejects any caller who is not an admin.
 ///
 /// Layered *after* [requireAuth], which is what establishes the uid this

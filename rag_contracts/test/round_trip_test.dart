@@ -241,6 +241,12 @@ void main() {
   test('MeResponse round-trips and defaults to non-admin', () {
     expect(reencode(const MeResponse(uid: 'u1', isAdmin: true), MeResponse.fromJson).isAdmin, isTrue);
     expect(MeResponse.fromJson(const {}).isAdmin, isFalse);
+    expect(
+      reencode(const MeResponse(uid: 'u1', isAdmin: false, isSubscriber: true), MeResponse.fromJson)
+          .isSubscriber,
+      isTrue,
+    );
+    expect(MeResponse.fromJson(const {}).isSubscriber, isFalse);
   });
 
   test('FileSummary keeps createdAt in UTC across a round trip', () {

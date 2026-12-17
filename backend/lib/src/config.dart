@@ -86,6 +86,7 @@ class AppConfig {
     required this.embeddingDimension,
     required this.maxUploadBytes,
     required this.adminUids,
+    this.subscriberUids = const {},
     required this.allowedOrigins,
     required this.port,
     this.firestoreCredentialsFile,
@@ -118,6 +119,14 @@ class AppConfig {
   final Set<String> adminUids;
 
   bool isAdmin(String uid) => adminUids.contains(uid);
+
+  /// Uids with a subscription, who may generate results.
+  ///
+  /// A stand-in until real payments exist: like [adminUids], it is set in
+  /// config. Admins are subscribers whether or not they are listed here.
+  final Set<String> subscriberUids;
+
+  bool isSubscriber(String uid) => adminUids.contains(uid) || subscriberUids.contains(uid);
 
   /// Browser origins permitted by CORS. A single `*` entry echoes back
   /// whatever `Origin` arrives — acceptable in dev, never in production.
@@ -178,11 +187,13 @@ class AppConfig {
     final embeddingDimension = positive('EMBEDDING_DIMENSION', 1024);
     final maxUploadBytes = positive('MAX_UPLOAD_BYTES', 5 * 1024 * 1024);
 
-    final adminUids = (env['ADMIN_UIDS'] ?? '')
+    Set<String> uidList(String key) => (env[key] ?? '')
         .split(',')
         .map((uid) => uid.trim())
         .where((uid) => uid.isNotEmpty)
         .toSet();
+    final adminUids = uidList('ADMIN_UIDS');
+    final subscriberUids = uidList('SUBSCRIBER_UIDS');
 
     final origins = (env['ALLOWED_ORIGINS'] ?? '')
         .split(',')
@@ -216,6 +227,7 @@ class AppConfig {
       embeddingDimension: embeddingDimension,
       maxUploadBytes: maxUploadBytes,
       adminUids: adminUids,
+      subscriberUids: subscriberUids,
       allowedOrigins: origins,
       port: port!,
       firestoreCredentialsFile: credentialsFile,

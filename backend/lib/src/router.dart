@@ -101,9 +101,10 @@ Router _publicRoutes(AppConfig config, VectorStore store) {
         },
         'chat': {'model': config.anthropicModel},
         'adminCount': config.adminUids.length,
+        'subscriberCount': config.subscriberUids.length,
         'routes': {
           'GET /me': 'signed-in',
-          'POST /recommend': 'signed-in',
+          'POST /recommend': 'subscriber',
           'POST /ingest': 'admin',
           'GET /files': 'admin',
           'DELETE /files/<fileId>': 'admin',
@@ -117,19 +118,26 @@ Router _publicRoutes(AppConfig config, VectorStore store) {
     });
 }
 
-/// Routes any signed-in user may reach.
+/// Routes any signed-in user may reach. `/recommend` also needs a
+/// subscription.
 Handler _signedInRoutes({
   required AppConfig config,
   required AnthropicClient anthropic,
   required VoyageClient voyage,
   required VectorStore store,
 }) {
+  final recommend = const Pipeline()
+      .addMiddleware(requireSubscriber(
+        adminUids: config.adminUids,
+        subscriberUids: config.subscriberUids,
+      ))
+      .addHandler(recommendHandler(anthropic: anthropic, voyage: voyage, store: store));
   return (Router()
-        ..get('/me', meHandler(adminUids: config.adminUids))
-        ..post(
-          '/recommend',
-          recommendHandler(anthropic: anthropic, voyage: voyage, store: store),
-        ))
+        ..get(
+          '/me',
+          meHandler(adminUids: config.adminUids, subscriberUids: config.subscriberUids),
+        )
+        ..post('/recommend', recommend))
       .call;
 }
 

@@ -9,6 +9,8 @@ import 'screens/admin_files_screen.dart';
 import 'screens/admin_questionnaires_screen.dart';
 import 'screens/recommendation_screen.dart';
 import 'screens/generate_results_button.dart';
+import 'screens/subscribe_screen.dart';
+import 'services/account_status.dart';
 import 'screens/profile_widgets.dart';
 import 'services/answers_repository.dart';
 import 'services/questionnaire_repository.dart';
@@ -32,7 +34,7 @@ class HomeScreen extends StatefulWidget {
   /// Injectable so widget tests need no Firestore.
   final QuestionnaireListLoader loadQuestionnaires;
 
-  /// Null asks the backend. Tests pass their own.
+  /// Null asks the backend, through [AccountStatus]. Tests pass their own.
   final Future<MeResponse> Function()? loadMe;
 
   /// Null reads the signed-in Firebase user. Tests pass their own.
@@ -60,7 +62,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   late final ProfileUser _user = widget.user ?? ProfileUser.current();
 
-  Future<MeResponse> _loadMe() => (widget.loadMe ?? _api.me)();
+  Future<MeResponse> _loadMe({bool refresh = false}) =>
+      (widget.loadMe ?? () => AccountStatus.me(refresh: refresh))();
 
   void _reloadQuestionnaires() {
     setState(() {
@@ -88,7 +91,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _recheckAdmin() {
     setState(() {
-      _me = _loadMe();
+      _me = _loadMe(refresh: true);
     });
   }
 
@@ -195,7 +198,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     user: _user,
                     stats: widget.stats,
                     onEditProfile: _openAccountSettings,
-                    generateResults: const GenerateResultsButton(compact: true),
+                    generateResults: GenerateResultsButton(
+                      compact: true,
+                      loadMe: () => _me,
+                    ),
                   ),
                   FutureBuilder<MeResponse>(
                     future: _me,
@@ -253,7 +259,33 @@ class _HomeScreenState extends State<HomeScreen> {
                   message: 'Your posts and comments will be listed here.',
                 ),
               ]),
-              _tab('stats', [CalendarStatsTab(today: widget.today)]),
+              _tab('stats', [
+                FutureBuilder<MeResponse>(
+                  future: _me,
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      // The banner above already says the server is down.
+                      return const ProfileEmptyTab(
+                        icon: Icons.cloud_off,
+                        message: 'Could not check your subscription.',
+                      );
+                    }
+                    if (!snapshot.hasData) {
+                      return const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Center(child: CircularProgressIndicator()),
+                      );
+                    }
+                    if (!snapshot.data!.isSubscriber) {
+                      return const SubscribePrompt(
+                        message: 'Calendar stats are for subscribers. Subscribe to see '
+                            'your supplement streaks and monthly trends.',
+                      );
+                    }
+                    return CalendarStatsTab(today: widget.today);
+                  },
+                ),
+              ]),
             ],
           ),
         ),
@@ -483,10 +515,18 @@ class FutureQuestionBuilder extends StatefulWidget {
     this.combinedSources = const CombinedAnswerSources(),
     this.openResults,
     this.restoreSavedAnswers = true,
+    this.loadMe = AccountStatus.me,
+    this.openSubscribe = openSubscribeScreen,
   });
 
   final String questionaire_ID;
   final String userId;
+
+  /// Says whether the user is a subscriber: only subscribers can generate.
+  final MeLoader loadMe;
+
+  /// Where a non-subscriber is sent on Generate Results.
+  final void Function(BuildContext context) openSubscribe;
 
   /// Injectable so widget tests need no Firestore.
   final QuestionnaireQuestionsLoader loadQuestions;
@@ -559,6 +599,26 @@ class _FutureQuestionBuilderState extends State<FutureQuestionBuilder> {
   /// user, and a gap in it would be silently filled by an older answer.
   Future<void> _generateResults(List<Map<String, dynamic>> data) async {
     if (_busy != null) return;
+
+    // Checked first, so a non-subscriber is not asked to finish the quiz only
+    // to be told to subscribe. Save still works for them.
+    setState(() => _busy = _QuizAction.generate);
+    final bool isSubscriber;
+    try {
+      isSubscriber = (await widget.loadMe()).isSubscriber;
+    } catch (e) {
+      print('[Generate] could not check subscription: $e');
+      if (!mounted) return;
+      setState(() => _busy = null);
+      _snack('Could not check your subscription: $e');
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _busy = null);
+    if (!isSubscriber) {
+      widget.openSubscribe(context);
+      return;
+    }
 
     final unanswered = data.where((q) => !_isAnswered(q['_question_id'] as String)).length;
     if (unanswered > 0) {

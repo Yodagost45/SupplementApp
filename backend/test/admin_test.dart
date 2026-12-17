@@ -63,7 +63,37 @@ void main() {
     });
   });
 
+  group('requireSubscriber', () {
+    Handler guard() => requireSubscriber(adminUids: admins, subscriberUids: const {'sub-uid'})
+        .call((_) => Response.ok('reached'));
+
+    test('lets a subscriber through', () async {
+      expect((await guard()(req('POST', '/recommend', uid: 'sub-uid'))).statusCode, 200);
+    });
+
+    test('lets an admin through without being listed', () async {
+      expect((await guard()(req('POST', '/recommend', uid: adminUid))).statusCode, 200);
+    });
+
+    test('rejects everyone else with 403 not_subscriber', () async {
+      final response = await guard()(req('POST', '/recommend'));
+      expect(response.statusCode, 403);
+      expect((await bodyOf(response))['code'], 'not_subscriber');
+    });
+  });
+
   group('GET /me', () {
+    test('reports subscribers, and admins as subscribers', () async {
+      final handler = meHandler(adminUids: admins, subscriberUids: const {'sub-uid'});
+      Future<MeResponse> me(String uid) async =>
+          MeResponse.fromJson(await bodyOf(await handler(req('GET', '/me', uid: uid))));
+
+      expect((await me('sub-uid')).isSubscriber, isTrue);
+      expect((await me('sub-uid')).isAdmin, isFalse);
+      expect((await me(adminUid)).isSubscriber, isTrue);
+      expect((await me('ordinary-user')).isSubscriber, isFalse);
+    });
+
     test('reports an admin as such', () async {
       final response = await meHandler(adminUids: admins)(req('GET', '/me', uid: adminUid));
       final parsed = MeResponse.fromJson(await bodyOf(response));
