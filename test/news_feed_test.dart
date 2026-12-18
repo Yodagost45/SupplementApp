@@ -106,6 +106,19 @@ void main() {
     expect(find.text('Vitamin D in winter'), findsOneWidget);
   });
 
+  testWidgets('the Refresh button loads again, for a mouse on web', (tester) async {
+    var articles = [vitaminD];
+    await pumpFeed(tester, () async => articles);
+    expect(find.text('Vitamin D in winter'), findsOneWidget);
+
+    articles = [];
+    await tester.tap(find.byTooltip('Refresh'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Vitamin D in winter'), findsNothing);
+    expect(find.text('No news yet. Check back soon.'), findsOneWidget);
+  });
+
   test('previewText prefers a paragraph and skips images and blanks', () {
     const article = NewsArticle(id: 'x', title: 'x', blocks: [
       NewsBlock(tag: 'img'),

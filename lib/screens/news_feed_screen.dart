@@ -44,7 +44,14 @@ class _NewsFeedScreenState extends State<NewsFeedScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('News feed'), automaticallyImplyLeading: false),
+      appBar: AppBar(
+        title: const Text('News feed'),
+        automaticallyImplyLeading: false,
+        actions: [
+          // Pull to refresh needs touch; a mouse on web can't drag a list.
+          IconButton(onPressed: _refresh, tooltip: 'Refresh', icon: const Icon(Icons.refresh)),
+        ],
+      ),
       body: FutureBuilder<List<NewsArticle>>(
         future: _articles,
         builder: (context, snapshot) {

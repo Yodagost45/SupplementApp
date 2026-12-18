@@ -278,6 +278,20 @@ void main() {
       ]);
     });
 
+    testWidgets('a drop on empty page space under a short article adds to the end',
+        (tester) async {
+      final backend = FakeBackend(const NewsArticle(id: 'a', title: 'V', css: css, blocks: [
+        NewsBlock(tag: 'h1', text: 'Title'),
+      ]));
+      await pumpEditor(tester, backend);
+
+      // The bottom padding of the page, below every block and the end strip.
+      final page = find.byKey(const Key('action_frame'));
+      await dragTo(tester, find.byKey(const ValueKey('chip-p')), bottomOf(tester, page));
+
+      expect(blockTexts(tester), ['Title', 'text']);
+    });
+
     testWidgets('a drop on the top half of a block goes above it, the bottom half below',
         (tester) async {
       final backend = FakeBackend(const NewsArticle(id: 'a', title: 'V', css: css, blocks: [

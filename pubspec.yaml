@@ -34,3 +34,9 @@ flutter:
   uses-material-design: true
   assets:
     - assets/
+  fonts:
+    # The news editor's CSS box. Bundled because Flutter web cannot reach
+    # the browser's own monospace fonts. SIL Open Font License.
+    - family: RobotoMono
+      fonts:
+        - asset: assets/fonts/RobotoMono-Regular.ttf

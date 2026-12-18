@@ -113,7 +113,12 @@ class _ChipFace extends StatelessWidget {
         children: [
           Text(
             selector.label,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: Colors.black54),
+            style: const TextStyle(
+              fontFamily: 'RobotoMono',
+              fontFamilyFallback: ['monospace'],
+              fontSize: 12,
+              color: Colors.black54,
+            ),
           ),
           const SizedBox(height: 2),
           SizedBox(
@@ -202,6 +207,19 @@ class _EditableArticleState extends State<EditableArticle> {
   Widget build(BuildContext context) {
     final blocks = widget.blocks;
     final gaps = blockGaps(widget.css, blocks);
+    // Anywhere on the page that is not a block (the padding, the empty space
+    // under a short article) adds to the end. Blocks are nearer the pointer
+    // in the hit test, so they still get drops on themselves.
+    return DragTarget<ArticleDrag>(
+      key: const Key('article_page'),
+      onMove: (_) => _hover(blocks.length),
+      onLeave: (_) => _leave(),
+      onAcceptWithDetails: (details) => _drop(details.data, blocks.length),
+      builder: (context, _, _) => _page(blocks, gaps),
+    );
+  }
+
+  Widget _page(List<NewsBlock> blocks, List<double> gaps) {
     return ActionFrameBox(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

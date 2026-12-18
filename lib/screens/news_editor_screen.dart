@@ -306,7 +306,11 @@ class _EditorState extends State<_Editor> {
                     minLines: 12,
                     maxLines: 12,
                     keyboardType: TextInputType.multiline,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 14),
+                    style: const TextStyle(
+                      fontFamily: 'RobotoMono',
+                      fontFamilyFallback: ['monospace'],
+                      fontSize: 14,
+                    ),
                     decoration: const InputDecoration(
                       labelText: 'CSS',
                       alignLabelWithHint: true,
