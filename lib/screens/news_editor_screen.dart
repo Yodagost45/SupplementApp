@@ -1,18 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:rag_contracts/rag_contracts.dart';
 
-import '../news/article_html.dart';
 import '../news/news_css.dart';
 import '../services/rag_api_client.dart';
+import 'news_editor_widgets.dart';
 
 /// How long typing must pause before the preview restyles.
 const kPreviewDebounce = Duration(milliseconds: 300);
 
 /// Edits one news article: the CSS box at the top, and under it a live
-/// preview of the article styled by that CSS.
+/// preview of the article styled by that CSS, with a palette of the CSS's
+/// selectors to drag onto it.
 class NewsEditorScreen extends StatefulWidget {
   const NewsEditorScreen({super.key, required this.api, required this.articleId});
 
@@ -86,8 +86,7 @@ class _EditorState extends State<_Editor> {
   late final _title = TextEditingController(text: widget.article.title);
   late final _css = TextEditingController(text: widget.article.css);
   late List<NewsBlock> _blocks = widget.article.blocks;
-  // Publishing arrives with the palette; until then this is only carried through saves.
-  late final bool _published = widget.article.published;
+  late bool _published = widget.article.published;
 
   /// What the server last confirmed, to tell whether there is anything to
   /// save.
@@ -157,8 +156,15 @@ class _EditorState extends State<_Editor> {
     );
   }
 
-  Future<void> _save() async {
-    final draft = _draft;
+  /// Saves everything. With [publish], also publishes or unpublishes, and
+  /// leaves the flag as it was if that fails.
+  Future<void> _save({bool? publish}) async {
+    final draft = NewsArticleDraft(
+      title: _title.text,
+      css: _css.text,
+      blocks: _blocks,
+      published: publish ?? _published,
+    );
     final problems = draft.problems();
     if (problems.isNotEmpty) {
       _report(problems.join('\n'), error: true);
@@ -169,8 +175,15 @@ class _EditorState extends State<_Editor> {
     try {
       final saved = await widget.api.updateNews(widget.article.id, draft);
       if (!mounted) return;
-      setState(() => _saved = saved.toDraft());
-      _report('Saved.');
+      setState(() {
+        _saved = saved.toDraft();
+        _published = saved.published;
+      });
+      _report(switch (publish) {
+        true => 'Published. Readers can see it in the News feed.',
+        false => 'Unpublished. Readers can no longer see it.',
+        null => 'Saved.',
+      });
     } on ApiError catch (e) {
       _report(e.message, error: true);
     } finally {
@@ -178,12 +191,38 @@ class _EditorState extends State<_Editor> {
     }
   }
 
-  /// Temporary, until blocks can be dragged on: one block per palette chip,
-  /// so the preview has something to show.
-  void _addSampleBlocks() {
+  void _insert(int index, NewsSelector selector) {
+    setState(() => _blocks = [..._blocks]..insert(index, selector.toBlock()));
+  }
+
+  void _move(int from, int to) {
     setState(() {
-      _blocks = [for (final selector in _lastGood.palette) selector.toBlock()];
+      final blocks = [..._blocks];
+      final block = blocks.removeAt(from);
+      blocks.insert(from < to ? to - 1 : to, block);
+      _blocks = blocks;
     });
+  }
+
+  Future<void> _editBlock(int index) async {
+    final result = await showDialog<_BlockEdit>(
+      context: context,
+      builder: (context) => _BlockEditorDialog(
+        block: _blocks[index],
+        isFirst: index == 0,
+        isLast: index == _blocks.length - 1,
+      ),
+    );
+    if (result == null || !mounted) return;
+    switch (result) {
+      case _Replace(:final block):
+        setState(() => _blocks = [..._blocks]..[index] = block);
+      case _Delete():
+        setState(() => _blocks = [..._blocks]..removeAt(index));
+      case _MoveBy(:final offset):
+        // Moving down one means dropping into the gap after the next block.
+        _move(index, offset < 0 ? index + offset : index + offset + 1);
+    }
   }
 
   Future<bool> _confirmDiscard() async {
@@ -229,7 +268,19 @@ class _EditorState extends State<_Editor> {
             IconButton(
               icon: const Icon(Icons.save_outlined),
               tooltip: 'Save',
-              onPressed: dirty && !_saving ? _save : null,
+              onPressed: dirty && !_saving ? () => _save() : null,
+            ),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: _published
+                  ? OutlinedButton(
+                      onPressed: _saving ? null : () => _save(publish: false),
+                      child: const Text('Unpublish'),
+                    )
+                  : FilledButton(
+                      onPressed: _saving ? null : () => _save(publish: true),
+                      child: const Text('Publish'),
+                    ),
             ),
           ],
         ),
@@ -264,61 +315,59 @@ class _EditorState extends State<_Editor> {
                   ),
                   _CssProblems(parsed: _parsed),
                   const SizedBox(height: 16),
-                  Text('Preview', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: 8),
-                  ActionFrame(css: _lastGood, blocks: _blocks),
-                  if (_blocks.isEmpty) ...[
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: OutlinedButton.icon(
-                        onPressed: _lastGood.palette.isEmpty ? null : _addSampleBlocks,
-                        icon: const Icon(Icons.auto_awesome_outlined),
-                        label: const Text('Add sample blocks'),
-                      ),
-                    ),
-                  ],
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final article = Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _published ? 'Preview (published)' : 'Preview (draft)',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          const SizedBox(height: 8),
+                          EditableArticle(
+                            css: _lastGood,
+                            blocks: _blocks,
+                            onInsert: _insert,
+                            onMove: _move,
+                            onTapBlock: _editBlock,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Tap a block to edit it. Long-press and drag to move it.',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      );
+                      if (constraints.maxWidth >= 760) {
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(
+                              width: 196,
+                              child: SelectorPalette(css: _lastGood, vertical: true),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(child: article),
+                          ],
+                        );
+                      }
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SelectorPalette(css: _lastGood),
+                          const SizedBox(height: 16),
+                          article,
+                        ],
+                      );
+                    },
+                  ),
                 ],
               ),
             ),
           ],
         ),
       ),
-    );
-  }
-}
-
-/// The finished article as readers will see it: the `action_frame`.
-class ActionFrame extends StatelessWidget {
-  const ActionFrame({super.key, required this.css, required this.blocks});
-
-  final ParsedNewsCss css;
-  final List<NewsBlock> blocks;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      key: const Key('action_frame'),
-      width: double.infinity,
-      constraints: const BoxConstraints(minHeight: 160),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        // Articles are written for a white page, whatever the app's theme.
-        color: Colors.white,
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: blocks.isEmpty
-          ? const Center(
-              child: Text(
-                'This article is empty.',
-                style: TextStyle(color: Colors.black54),
-              ),
-            )
-          : HtmlWidget(
-              articleToHtml(css, blocks),
-              textStyle: const TextStyle(color: Colors.black, fontSize: 16),
-            ),
     );
   }
 }
@@ -387,4 +436,121 @@ bool _sameBlocks(List<NewsBlock> a, List<NewsBlock> b) {
     if (a[i] != b[i]) return false;
   }
   return true;
+}
+
+/// What the block editor decided.
+sealed class _BlockEdit {
+  const _BlockEdit();
+}
+
+class _Replace extends _BlockEdit {
+  const _Replace(this.block);
+  final NewsBlock block;
+}
+
+class _Delete extends _BlockEdit {
+  const _Delete();
+}
+
+class _MoveBy extends _BlockEdit {
+  const _MoveBy(this.offset);
+  final int offset;
+}
+
+/// Edits one block's text, or an image's URL, with delete and move buttons.
+class _BlockEditorDialog extends StatefulWidget {
+  const _BlockEditorDialog({required this.block, required this.isFirst, required this.isLast});
+
+  final NewsBlock block;
+  final bool isFirst;
+  final bool isLast;
+
+  @override
+  State<_BlockEditorDialog> createState() => _BlockEditorDialogState();
+}
+
+class _BlockEditorDialogState extends State<_BlockEditorDialog> {
+  late final _value = TextEditingController(
+    text: widget.block.isImage ? widget.block.src ?? '' : widget.block.text,
+  );
+
+  @override
+  void dispose() {
+    _value.dispose();
+    super.dispose();
+  }
+
+  NewsBlock get _edited {
+    final block = widget.block;
+    final value = _value.text;
+    return NewsBlock(
+      tag: block.tag,
+      className: block.className,
+      text: block.isImage ? '' : value,
+      src: block.isImage ? (value.trim().isEmpty ? null : value.trim()) : null,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final block = widget.block;
+    final problems = _edited.problems();
+    final label = '${block.tag}${block.className == null ? '' : '.${block.className}'}';
+    return AlertDialog(
+      title: Text('Edit $label'),
+      content: SizedBox(
+        width: 480,
+        child: TextField(
+          key: const Key('block_value'),
+          controller: _value,
+          autofocus: true,
+          minLines: block.isImage ? 1 : 3,
+          maxLines: block.isImage ? 1 : 10,
+          keyboardType: block.isImage ? TextInputType.url : TextInputType.multiline,
+          decoration: InputDecoration(
+            labelText: block.isImage ? 'Image URL (https://…)' : 'Text',
+            helperText: block.isImage ? 'Leave empty to show a placeholder.' : null,
+            errorText: problems.isEmpty ? null : problems.first,
+            border: const OutlineInputBorder(),
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+      ),
+      actionsAlignment: MainAxisAlignment.spaceBetween,
+      actions: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              icon: const Icon(Icons.delete_outline),
+              tooltip: 'Delete block',
+              color: Theme.of(context).colorScheme.error,
+              onPressed: () => Navigator.pop(context, const _Delete()),
+            ),
+            IconButton(
+              icon: const Icon(Icons.arrow_upward),
+              tooltip: 'Move up',
+              onPressed: widget.isFirst ? null : () => Navigator.pop(context, const _MoveBy(-1)),
+            ),
+            IconButton(
+              icon: const Icon(Icons.arrow_downward),
+              tooltip: 'Move down',
+              onPressed: widget.isLast ? null : () => Navigator.pop(context, const _MoveBy(1)),
+            ),
+          ],
+        ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+            const SizedBox(width: 8),
+            FilledButton(
+              onPressed: problems.isEmpty ? () => Navigator.pop(context, _Replace(_edited)) : null,
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }
