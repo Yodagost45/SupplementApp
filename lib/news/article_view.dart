@@ -101,9 +101,12 @@ class ImagePlaceholder extends StatelessWidget {
 
 /// The white page an article sits on: the `action_frame`.
 class ActionFrameBox extends StatelessWidget {
-  const ActionFrameBox({super.key, required this.child});
+  const ActionFrameBox({super.key, required this.child, this.framed = true});
 
   final Widget child;
+
+  /// A bordered card in the editor; a plain white page for readers.
+  final bool framed;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -113,8 +116,8 @@ class ActionFrameBox extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: Colors.white,
-          border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-          borderRadius: BorderRadius.circular(8),
+          border: framed ? Border.all(color: Theme.of(context).colorScheme.outlineVariant) : null,
+          borderRadius: framed ? BorderRadius.circular(8) : null,
         ),
         child: DefaultTextStyle.merge(style: kArticleTextStyle, child: child),
       );
@@ -122,15 +125,17 @@ class ActionFrameBox extends StatelessWidget {
 
 /// A whole article, read-only, as readers see it.
 class ArticleView extends StatelessWidget {
-  const ArticleView({super.key, required this.css, required this.blocks});
+  const ArticleView({super.key, required this.css, required this.blocks, this.framed = true});
 
   final ParsedNewsCss css;
   final List<NewsBlock> blocks;
+  final bool framed;
 
   @override
   Widget build(BuildContext context) {
     final gaps = blockGaps(css, blocks);
     return ActionFrameBox(
+      framed: framed,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'auth_screens.dart';
 import 'home.dart';
+import 'screens/news_feed_screen.dart';
 
 /// One tab of the bottom navigation bar.
 class AppSection {
@@ -27,14 +28,14 @@ class AppSection {
 
 /// The five sections, left to right.
 ///
-/// Profile holds what used to be the home page. The others are placeholders
-/// until they are built.
+/// News feed shows published articles, and Profile holds what used to be the
+/// home page. The others are placeholders until they are built.
 final List<AppSection> appSections = [
   AppSection(
     label: 'News feed',
     icon: Icons.newspaper_outlined,
     selectedIcon: Icons.newspaper,
-    builder: (context) => const PlaceholderSection(title: 'News feed', icon: Icons.newspaper),
+    builder: (context) => const NewsFeedScreen(),
   ),
   AppSection(
     label: 'Forum',
