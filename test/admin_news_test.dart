@@ -145,8 +145,8 @@ void main() {
 
     expect(backend.saved.values.single.title, 'Omega-3 basics');
     expect(backend.saved.values.single.css, kDefaultNewsCss);
-    // The editor stub opened on the new article.
-    expect(find.textContaining('The editor is coming next.'), findsOneWidget);
+    // The editor opened on the new article.
+    expect(find.byKey(const Key('css_input')), findsOneWidget);
 
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -173,7 +173,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(backend.requests, contains('GET /news/a'));
-    expect(find.textContaining('The editor is coming next.'), findsOneWidget);
+    expect(find.byKey(const Key('css_input')), findsOneWidget);
   });
 
   testWidgets('delete asks first, and only deletes on confirm', (tester) async {
