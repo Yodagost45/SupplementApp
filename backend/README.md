@@ -27,6 +27,9 @@ answers into supplement recommendations grounded in those documents.
 | `GET /questionnaires`   | **admin** | done — every questionnaire, by title |
 | `POST /questionnaires`  | **admin** | done — create, one atomic commit |
 | `GET\|PUT\|DELETE /questionnaires/<id>` | **admin** | done — load, replace, remove |
+| `GET /news`             | **admin** | done — every article, drafts too, newest edit first |
+| `POST /news`            | **admin** | done — create an article |
+| `GET\|PUT\|DELETE /news/<id>` | **admin** | done — load, replace, remove |
 
 ## Running it
 
@@ -72,7 +75,7 @@ this codebase:
 - **subscriber** — `account_type` is `subscriber` or `admin`. Reads the corpus
   indirectly by asking for recommendations (`POST /recommend`); anyone else
   gets 403 `not_subscriber`.
-- **admin** — `account_type` is `admin`. Writes the corpus and questionnaires.
+- **admin** — `account_type` is `admin`. Writes the corpus, questionnaires and news articles.
 
 `account_type` lives on `users/{uid}` in Firestore: `basic` (every new
 account), `subscriber` or `admin`. A missing document or unknown value is
@@ -229,7 +232,7 @@ everything else works.
 Bodies are a [`QuestionnaireDraft`](../rag_contracts/lib/src/questionnaire.dart);
 its `problems()` is the validation, shared with the editor screen.
 
-### Things that will bite if changed carelessly
+### Things that will bite if changed carelessly (questionnaires)
 
 - **Question documents are never deleted.** `questionaire_results` refers to a
   question by its document id. Removing a question from a questionnaire, or
@@ -248,6 +251,22 @@ its `problems()` is the validation, shared with the editor screen.
   to load with `permission-denied`.
 - **`firestore.rules` mirrors the deployed rules** but nothing here deploys
   it. Change both together (`firebase deploy --only firestore:rules`).
+
+## News articles
+
+Articles live in `news_articles/{id}` with `title`, `css`, `blocks` (a list of
+`{tag, class_name?, text?, src?}`), `published`, `created_at` and
+`updated_at`. As with questionnaires, the admin routes are the only writer, with
+the same service account, and answer `503 news_unavailable` without it.
+
+Bodies are a [`NewsArticleDraft`](../rag_contracts/lib/src/news.dart); its
+`problems()` limits tags to a fixed set, class names to plain identifiers and
+image sources to `https`, so a saved article never carries a script.
+
+Readers load published articles straight from Firestore.
+[`firestore.rules`](../firestore.rules) lets anyone, guests included, read a
+document whose `published` is true. A list query must filter on
+`published == true` itself, or Firestore refuses the whole query.
 
 ## Recommending
 

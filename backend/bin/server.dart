@@ -35,10 +35,11 @@ Future<void> main(List<String> args) async {
     collectionName: config.chromaCollection,
   );
 
-  // Questionnaire writes need a service account; everything else works
+  // Questionnaire and news writes need a service account; everything else works
   // without one, so a missing key disables those routes rather than the
   // server. The key itself was checked by AppConfig.fromEnv.
   QuestionnaireStore questionnaires = const UnconfiguredQuestionnaireStore();
+  NewsStore news = const UnconfiguredNewsStore();
   http.Client? firestoreClient;
   String firestoreStatus = 'disabled (GOOGLE_APPLICATION_CREDENTIALS not set)';
   if (config.firestoreCredentialsFile case final keyFile?) {
@@ -60,6 +61,10 @@ Future<void> main(List<String> args) async {
       client: firestoreClient,
       projectId: config.firebaseProjectId,
     );
+    news = FirestoreNewsStore(
+      client: firestoreClient,
+      projectId: config.firebaseProjectId,
+    );
     firestoreStatus = 'Firestore as ${credentials.email}';
   }
 
@@ -75,6 +80,7 @@ Future<void> main(List<String> args) async {
       voyage: voyage,
       store: store,
       questionnaires: questionnaires,
+      news: news,
       accountTypes: accountTypes,
     ),
     InternetAddress.anyIPv4,
@@ -91,6 +97,7 @@ Future<void> main(List<String> args) async {
     ..writeln('  embeddings       : ${config.voyageModel} @ ${config.embeddingDimension}d')
     ..writeln('  max upload       : ${config.maxUploadBytes} bytes')
     ..writeln('  questionnaires   : $firestoreStatus')
+    ..writeln('  news articles    : $firestoreStatus')
     ..writeln('  allowed origins  : ${config.allowedOrigins.join(', ')}');
   if (config.allowsAnyOrigin) {
     stdout.writeln('  WARNING: ALLOWED_ORIGINS is "*" — do not ship this to production.');

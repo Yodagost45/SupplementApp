@@ -1,20 +1,29 @@
 import 'package:firebase_auth_flutterfire_ui/auth_screens.dart';
 import 'package:firebase_auth_flutterfire_ui/main_shell.dart';
+import 'package:firebase_auth_flutterfire_ui/screens/news_feed_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// The real sections, except Profile, which needs Firebase.
+/// The real sections, except Profile and News feed, which need Firebase.
 List<AppSection> testSections() => [
       for (final section in appSections)
-        section.label == 'Profile'
-            ? AppSection(
-                label: section.label,
-                icon: section.icon,
-                selectedIcon: section.selectedIcon,
-                guestPrompt: section.guestPrompt,
-                builder: (context) => const Scaffold(body: Text('profile page')),
-              )
-            : section,
+        switch (section.label) {
+          'Profile' => AppSection(
+              label: section.label,
+              icon: section.icon,
+              selectedIcon: section.selectedIcon,
+              guestPrompt: section.guestPrompt,
+              builder: (context) => const Scaffold(body: Text('profile page')),
+            ),
+          'News feed' => AppSection(
+              label: section.label,
+              icon: section.icon,
+              selectedIcon: section.selectedIcon,
+              guestPrompt: section.guestPrompt,
+              builder: (context) => NewsFeedScreen(load: () async => const []),
+            ),
+          _ => section,
+        },
     ];
 
 void main() {
