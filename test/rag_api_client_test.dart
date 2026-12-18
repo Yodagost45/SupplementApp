@@ -436,4 +436,56 @@ void main() {
       );
     });
   });
+
+  group('news', () {
+    test('every call carries the token and addresses the right route', () async {
+      final seen = <String>[];
+      String? sentBody;
+      final client = clientWith(MockClient((request) async {
+        expect(request.headers['authorization'], 'Bearer id-token-123');
+        seen.add('${request.method} ${request.url.path}');
+        if (request.method == 'POST') sentBody = request.body;
+        return switch (request.method) {
+          'GET' when request.url.path == '/news' => http.Response('{"articles":[]}', 200),
+          'DELETE' => http.Response('{"id":"a b","title":""}', 200),
+          _ => http.Response('{"id":"a b","title":"T","css":"p {}","blocks":[]}', 200),
+        };
+      }));
+      const draft = NewsArticleDraft(
+        title: 'T',
+        css: 'p {}',
+        blocks: [NewsBlock(tag: 'div', className: 'callout', text: 'text')],
+      );
+
+      await client.listNews();
+      final article = await client.getNews('a b');
+      await client.createNews(draft);
+      await client.updateNews('a b', draft);
+      await client.deleteNews('a b');
+
+      expect(article.css, 'p {}');
+      expect(seen, [
+        'GET /news',
+        'GET /news/a%20b',
+        'POST /news',
+        'PUT /news/a%20b',
+        'DELETE /news/a%20b',
+      ]);
+      expect(jsonDecode(sentBody!), draft.toJson());
+    });
+
+    test('a validation failure arrives as an ApiError with the reasons', () async {
+      final client = clientWith(MockClient((_) async => http.Response(
+            '{"code":"invalid_article","message":"Block 1: \\"script\\" is not a tag articles can use."}',
+            400,
+          )));
+
+      await expectLater(
+        client.createNews(const NewsArticleDraft(title: 'T')),
+        throwsA(isA<ApiError>()
+            .having((e) => e.code, 'code', 'invalid_article')
+            .having((e) => e.message, 'message', contains('Block 1'))),
+      );
+    });
+  });
 }
