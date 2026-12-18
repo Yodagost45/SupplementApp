@@ -4,8 +4,9 @@ rules_version = '2';
 // reviewed like code. Nothing deploys it automatically; after editing, run:
 //   firebase deploy --only firestore:rules
 //
-// The backend writes questionnaires with a service account, which bypasses
-// these rules. The app only ever reads questionnaires, so writes are denied.
+// The backend writes questionnaires and news articles with a service account,
+// which bypasses these rules. The app only ever reads them, so writes are
+// denied.
 //
 // Anything not matched below is denied. Questions must live in
 // `questionaire_questions`: a question document anywhere else fails to load
@@ -32,6 +33,15 @@ service cloud.firestore {
       allow read: if request.auth != null
                   && resource.data.user_ID == request.auth.uid;
       allow update, delete: if false;
+    }
+    // News articles. The backend writes them with a service account, as it
+    // does questionnaires. Anyone, signed in or not, may read a published
+    // article; drafts are only reachable through the backend's admin API.
+    // A query for the feed must filter on published == true, or Firestore
+    // refuses the whole query rather than skipping drafts.
+    match /news_articles/{articleId} {
+      allow read: if resource.data.get('published', false) == true;
+      allow write: if false;
     }
     // account_type decides what a user may do: basic, subscriber or admin.
     // The backend reads it on every subscriber or admin request, so a user

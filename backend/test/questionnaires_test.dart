@@ -90,6 +90,7 @@ void main() {
       voyage: VoyageClient(apiKey: 'pa-123'),
       store: ChromaStore(baseUrl: Uri.parse('http://127.0.0.1:9')),
       questionnaires: store,
+      news: const UnconfiguredNewsStore(),
       accountTypes: InMemoryAccountTypeStore({adminUid: AccountType.admin}),
     );
   });

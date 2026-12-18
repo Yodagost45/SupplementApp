@@ -21,6 +21,7 @@ void main() {
     // unreachable rather than hang or throw.
     store: ChromaStore(baseUrl: Uri.parse('http://127.0.0.1:9')),
     questionnaires: const UnconfiguredQuestionnaireStore(),
+    news: const UnconfiguredNewsStore(),
     accountTypes: InMemoryAccountTypeStore({}),
   );
 
@@ -64,6 +65,11 @@ void main() {
       ('GET', '/questionnaires/abc'),
       ('PUT', '/questionnaires/abc'),
       ('DELETE', '/questionnaires/abc'),
+      ('GET', '/news'),
+      ('POST', '/news'),
+      ('GET', '/news/abc'),
+      ('PUT', '/news/abc'),
+      ('DELETE', '/news/abc'),
     ]) {
       test('${route.$1} ${route.$2} requires a token', () async {
         final response = await send(route.$1, route.$2);
