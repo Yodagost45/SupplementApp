@@ -6,6 +6,7 @@ import 'package:rag_contracts/rag_contracts.dart';
 import 'models/question_response.dart';
 import 'questions/question_widgets.dart';
 import 'screens/admin_files_screen.dart';
+import 'screens/admin_news_screen.dart';
 import 'screens/admin_questionnaires_screen.dart';
 import 'screens/recommendation_screen.dart';
 import 'screens/generate_results_button.dart';
@@ -82,6 +83,13 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) _reloadQuestionnaires();
   }
 
+  void _openAdminNews() {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (context) => AdminNewsScreen(api: _api)),
+    );
+  }
+
   void _openAdminFiles() {
     Navigator.push(
       context,
@@ -139,6 +147,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 onTap: () {
                   Navigator.pop(sheetContext);
                   _openQuestionnaireEditor();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.newspaper),
+                title: const Text('Edit news'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _openAdminNews();
                 },
               ),
               const Divider(),
