@@ -17,7 +17,11 @@ class GenerateResultsButton extends StatefulWidget {
     this.currentUserId,
     this.sources = const CombinedAnswerSources(),
     this.openResults,
+    this.compact = false,
   });
+
+  /// True drops the caption under the button, for the profile header.
+  final bool compact;
 
   /// Null reads the signed-in user from Firebase. Tests pass an id.
   final String? currentUserId;
@@ -81,19 +85,21 @@ class _GenerateResultsButtonState extends State<GenerateResultsButton> {
 
   @override
   Widget build(BuildContext context) {
+    final button = FilledButton.icon(
+      onPressed: _loading ? null : _generate,
+      icon: _loading
+          ? const SizedBox(
+              height: 18,
+              width: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.auto_awesome),
+      label: const Text('Generate Results'),
+    );
+    if (widget.compact) return button;
     return Column(
       children: [
-        FilledButton.icon(
-          onPressed: _loading ? null : _generate,
-          icon: _loading
-              ? const SizedBox(
-                  height: 18,
-                  width: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.auto_awesome),
-          label: const Text('Generate Results'),
-        ),
+        button,
         const SizedBox(height: 4),
         Text(
           'Uses your latest saved answers from every quiz.',
