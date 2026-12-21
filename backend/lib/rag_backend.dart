@@ -23,6 +23,7 @@ export 'src/routes/me.dart';
 export 'src/routes/questionnaires.dart';
 export 'src/routes/recommend.dart';
 export 'src/routes/ingest.dart';
+export 'src/storage/account_type_store.dart';
 export 'src/storage/chroma_store.dart';
 export 'src/storage/firestore_questionnaire_store.dart';
 export 'src/storage/questionnaire_store.dart';

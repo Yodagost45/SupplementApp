@@ -85,7 +85,6 @@ class AppConfig {
     required this.voyageModel,
     required this.embeddingDimension,
     required this.maxUploadBytes,
-    required this.adminUids,
     required this.allowedOrigins,
     required this.port,
     this.firestoreCredentialsFile,
@@ -110,14 +109,6 @@ class AppConfig {
 
   final int maxUploadBytes;
 
-  /// Uids permitted to write to the shared corpus.
-  ///
-  /// Admin status lives here rather than in the ID token because Firebase
-  /// custom claims cannot be set from Dart — there is no Admin SDK. The cost
-  /// is that adding an admin means editing config and restarting.
-  final Set<String> adminUids;
-
-  bool isAdmin(String uid) => adminUids.contains(uid);
 
   /// Browser origins permitted by CORS. A single `*` entry echoes back
   /// whatever `Origin` arrives — acceptable in dev, never in production.
@@ -178,11 +169,6 @@ class AppConfig {
     final embeddingDimension = positive('EMBEDDING_DIMENSION', 1024);
     final maxUploadBytes = positive('MAX_UPLOAD_BYTES', 5 * 1024 * 1024);
 
-    final adminUids = (env['ADMIN_UIDS'] ?? '')
-        .split(',')
-        .map((uid) => uid.trim())
-        .where((uid) => uid.isNotEmpty)
-        .toSet();
 
     final origins = (env['ALLOWED_ORIGINS'] ?? '')
         .split(',')
@@ -215,7 +201,6 @@ class AppConfig {
       voyageModel: env['VOYAGE_MODEL'] ?? 'voyage-4',
       embeddingDimension: embeddingDimension,
       maxUploadBytes: maxUploadBytes,
-      adminUids: adminUids,
       allowedOrigins: origins,
       port: port!,
       firestoreCredentialsFile: credentialsFile,

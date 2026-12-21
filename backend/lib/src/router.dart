@@ -14,6 +14,7 @@ import 'routes/ingest.dart';
 import 'routes/me.dart';
 import 'routes/questionnaires.dart';
 import 'routes/recommend.dart';
+import 'storage/account_type_store.dart';
 import 'storage/questionnaire_store.dart';
 import 'storage/vector_store.dart';
 
@@ -32,15 +33,22 @@ Handler createHandler({
   required VoyageClient voyage,
   required VectorStore store,
   required QuestionnaireStore questionnaires,
+  required AccountTypeStore accountTypes,
 }) {
   final routes = Cascade()
       .add(_publicRoutes(config, store).call)
-      .add(_signedInRoutes(config: config, anthropic: anthropic, voyage: voyage, store: store))
+      .add(_signedInRoutes(
+        accountTypes: accountTypes,
+        anthropic: anthropic,
+        voyage: voyage,
+        store: store,
+      ))
       .add(_adminRoutes(
         config: config,
         voyage: voyage,
         store: store,
         questionnaires: questionnaires,
+        accountTypes: accountTypes,
       ))
       .handler;
 
@@ -100,10 +108,9 @@ Router _publicRoutes(AppConfig config, VectorStore store) {
           'dimension': config.embeddingDimension,
         },
         'chat': {'model': config.anthropicModel},
-        'adminCount': config.adminUids.length,
         'routes': {
           'GET /me': 'signed-in',
-          'POST /recommend': 'signed-in',
+          'POST /recommend': 'subscriber',
           'POST /ingest': 'admin',
           'GET /files': 'admin',
           'DELETE /files/<fileId>': 'admin',
@@ -117,19 +124,20 @@ Router _publicRoutes(AppConfig config, VectorStore store) {
     });
 }
 
-/// Routes any signed-in user may reach.
+/// Routes any signed-in user may reach. `/recommend` also needs a
+/// subscription.
 Handler _signedInRoutes({
-  required AppConfig config,
+  required AccountTypeStore accountTypes,
   required AnthropicClient anthropic,
   required VoyageClient voyage,
   required VectorStore store,
 }) {
+  final recommend = const Pipeline()
+      .addMiddleware(requireSubscriber(accountTypes))
+      .addHandler(recommendHandler(anthropic: anthropic, voyage: voyage, store: store));
   return (Router()
-        ..get('/me', meHandler(adminUids: config.adminUids))
-        ..post(
-          '/recommend',
-          recommendHandler(anthropic: anthropic, voyage: voyage, store: store),
-        ))
+        ..get('/me', meHandler(accountTypes: accountTypes))
+        ..post('/recommend', recommend))
       .call;
 }
 
@@ -143,6 +151,7 @@ Handler _adminRoutes({
   required VoyageClient voyage,
   required VectorStore store,
   required QuestionnaireStore questionnaires,
+  required AccountTypeStore accountTypes,
 }) {
   final router = Router(notFoundHandler: _notFound)
     ..post(
@@ -157,7 +166,7 @@ Handler _adminRoutes({
     ..put('/questionnaires/<id>', updateQuestionnaireHandler(store: questionnaires))
     ..delete('/questionnaires/<id>', deleteQuestionnaireHandler(store: questionnaires));
 
-  return const Pipeline().addMiddleware(requireAdmin(config.adminUids)).addHandler(router.call);
+  return const Pipeline().addMiddleware(requireAdmin(accountTypes)).addHandler(router.call);
 }
 
 Response _notFound(Request request) => errorResponse(

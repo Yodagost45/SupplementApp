@@ -86,7 +86,6 @@ Edit `backend/.env`:
 | --- | --------- |
 | `ANTHROPIC_API_KEY` | Your real Anthropic key |
 | `VOYAGE_API_KEY` | Your real Voyage key |
-| `ADMIN_UIDS` | Your Firebase uid (Firebase console → Authentication), so you can manage documents and questionnaires |
 | `GOOGLE_APPLICATION_CREDENTIALS` | Optional. Absolute path to a service-account key **outside** this repo. Without it the questionnaire editor answers 503 and everything else works |
 
 The other values work as they are for local development. Then, in its own
@@ -104,6 +103,21 @@ curl -s http://localhost:8080/health
 ```
 
 `"status":"ok"` means Chroma is reachable too; `degraded` means it is not.
+
+### Accounts: basic, subscriber, admin
+
+Each user's `account_type` lives on `users/{uid}` in Firestore. New accounts
+are `basic`. Subscribers can generate results and see calendar stats; admins
+can also manage documents and questionnaires. Deploy the security rules once,
+since they stop users from changing their own type:
+
+```bash
+firebase deploy --only firestore:rules
+```
+
+To make yourself an admin, set `account_type` to `admin` on your `users/{uid}`
+document in the Firestore console, or see
+[the backend README](backend/README.md#making-someone-an-admin-or-a-subscriber).
 
 ### 3. Load the reference documents (first run only)
 

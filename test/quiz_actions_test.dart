@@ -29,11 +29,21 @@ void main() {
       opened = [];
     });
 
-    Widget quiz(List<Map<String, dynamic>> questions, {bool restore = false}) => MaterialApp(
+    Widget quiz(
+      List<Map<String, dynamic>> questions, {
+      bool restore = false,
+      bool subscriber = true,
+      void Function(BuildContext)? openSubscribe,
+    }) => MaterialApp(
       home: Scaffold(
         body: FutureQuestionBuilder(
           questionaire_ID: 'quiz1',
           userId: 'u1',
+          loadMe: () async => MeResponse(
+            uid: 'u1',
+            accountType: subscriber ? AccountType.subscriber : AccountType.basic,
+          ),
+          openSubscribe: openSubscribe ?? (_) {},
           restoreSavedAnswers: restore,
           loadQuestions: (_) async => questions,
           saveAnswers: ({required userId, required questionnaireId, required answers}) async {
@@ -106,6 +116,29 @@ void main() {
 
       expect(saves, isEmpty);
       expect(find.text('Answer at least one question before saving.'), findsOneWidget);
+    });
+
+    testWidgets('Generate Results sends a non-subscriber to subscribe, saving nothing', (
+      tester,
+    ) async {
+      var subscribeOpened = 0;
+      await tester.pumpWidget(
+        quiz(textQuestions(1), subscriber: false, openSubscribe: (_) => subscribeOpened++),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first, 'yes');
+      await tester.tap(find.widgetWithText(FilledButton, 'Generate Results'));
+      await tester.pumpAndSettle();
+
+      expect(subscribeOpened, 1);
+      expect(saves, isEmpty);
+      expect(opened, isEmpty);
+
+      // Save still works for them.
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(saves.single.answers.keys, ['q0']);
     });
 
     testWidgets('Generate Results needs every answer', (tester) async {
@@ -253,10 +286,17 @@ void main() {
     Widget profile({
       required Future<Map<String, Map<String, QuestionResponse>>> Function(String) load,
       required List<RecommendationRequest> opened,
+      bool subscriber = true,
+      void Function(BuildContext)? openSubscribe,
     }) => MaterialApp(
       home: Scaffold(
         body: GenerateResultsButton(
           currentUserId: 'u1',
+          loadMe: () async => MeResponse(
+            uid: 'u1',
+            accountType: subscriber ? AccountType.subscriber : AccountType.basic,
+          ),
+          openSubscribe: openSubscribe ?? (_) {},
           sources: CombinedAnswerSources(
             loadSavedAnswers: load,
             loadActiveIds: () async => {'sleep', 'diet'},
@@ -290,6 +330,28 @@ void main() {
         [for (final a in opened.single.answers) a.question],
         ['diet question?', 'sleep question?'],
       );
+    });
+
+    testWidgets('sends a non-subscriber to subscribe instead', (tester) async {
+      final opened = <RecommendationRequest>[];
+      var loads = 0;
+      var subscribeOpened = 0;
+      await tester.pumpWidget(profile(
+        load: (_) async {
+          loads++;
+          return {};
+        },
+        opened: opened,
+        subscriber: false,
+        openSubscribe: (_) => subscribeOpened++,
+      ));
+
+      await tester.tap(find.text('Generate Results'));
+      await tester.pumpAndSettle();
+
+      expect(subscribeOpened, 1);
+      expect(loads, 0);
+      expect(opened, isEmpty);
     });
 
     testWidgets('says so when nothing is saved', (tester) async {

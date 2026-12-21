@@ -44,7 +44,8 @@ cp backend/.env.example backend/.env
 
 `FIREBASE_PROJECT_ID` decides whose ID tokens are trusted. `VOYAGE_API_KEY` and
 `ANTHROPIC_API_KEY` must both be real, and the Anthropic account needs a credit
-balance. `ADMIN_UIDS` decides who may write to the corpus.
+balance. Who may write to the corpus or generate results is each user's
+`account_type` in Firestore (see Authorisation).
 
 ```bash
 cd backend && dart run bin/server.dart
@@ -66,29 +67,47 @@ Three tiers, and which tier a route lands in is the main security decision in
 this codebase:
 
 - **public** — `/health` only.
-- **signed-in** — any valid Firebase ID token. Reads the corpus indirectly by
-  asking for recommendations.
-- **admin** — a uid listed in `ADMIN_UIDS`. Writes the corpus.
+- **signed-in** — any valid Firebase ID token. `/me` only, which reports the
+  caller's `accountType`.
+- **subscriber** — `account_type` is `subscriber` or `admin`. Reads the corpus
+  indirectly by asking for recommendations (`POST /recommend`); anyone else
+  gets 403 `not_subscriber`.
+- **admin** — `account_type` is `admin`. Writes the corpus and questionnaires.
+
+`account_type` lives on `users/{uid}` in Firestore: `basic` (every new
+account), `subscriber` or `admin`. A missing document or unknown value is
+`basic`. The backend reads it with the **caller's own ID token** through the
+Firestore REST API, so no service account is involved, and caches each answer
+for 30 seconds. If the lookup fails the request gets 503, never a guess.
+
+The security rules (`firestore.rules`) are what make this safe: a user can
+create their own document only as `basic` and can never change
+`account_type`. Deploy them before relying on this.
 
 `requireAuth` is applied **once in front of the whole cascade**, not per tier,
 so a route added to the wrong tier still cannot end up unauthenticated. Only
-`requireAdmin` is per-tier.
+`requireAdmin` and `requireSubscriber` are per-tier.
 
-### Adding an admin
+### Making someone an admin or a subscriber
 
-Get the uid from the Firebase console's Authentication tab, or from the running
-app:
+Get the uid from the Firebase console's Authentication tab, then either set
+`account_type` on `users/{uid}` by hand in the Firestore console, or run:
 
 ```bash
-ADMIN_UIDS=uid-one,uid-two
+cd backend
+dart run tool/set_account_type.dart admin uid-one uid-two
+dart run tool/set_account_type.dart subscriber uid-three
+# Once, to carry over everyone in the old ADMIN_UIDS setting:
+dart run tool/set_account_type.dart admin --from-admin-uids
 ```
 
-Restart the server. Admin status is **not** in the ID token: Firebase custom
-claims can only be set through the Firebase Admin SDK, which has no Dart port,
-and a Firestore lookup would reintroduce the service-account credential this
-backend deliberately does without. The cost of the env-var approach is that
-adding an admin needs a restart, and that the app has to ask `/me` rather than
-reading its own token.
+The tool needs `GOOGLE_APPLICATION_CREDENTIALS`, since only a service account
+can get past the rules. No restart needed: the change applies within 30
+seconds.
+
+Admin status is **not** in the ID token: Firebase custom claims can only be set
+through the Firebase Admin SDK, which has no Dart port. That is why the app
+asks `/me` rather than reading its own token.
 
 ### Checking auth end to end
 

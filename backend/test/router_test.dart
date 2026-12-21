@@ -4,15 +4,12 @@ import 'package:rag_backend/rag_backend.dart';
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
-const adminUid = 'admin-uid';
-
 void main() {
   final config = AppConfig.fromEnv(Env({
     'FIREBASE_PROJECT_ID': 'my-project',
     'ANTHROPIC_API_KEY': 'sk-ant-123',
     'VOYAGE_API_KEY': 'pa-123',
     'ALLOWED_ORIGINS': 'http://localhost:3000',
-    'ADMIN_UIDS': adminUid,
   }));
 
   final handler = createHandler(
@@ -24,6 +21,7 @@ void main() {
     // unreachable rather than hang or throw.
     store: ChromaStore(baseUrl: Uri.parse('http://127.0.0.1:9')),
     questionnaires: const UnconfiguredQuestionnaireStore(),
+    accountTypes: InMemoryAccountTypeStore({}),
   );
 
   Future<Response> send(String method, String path, {Map<String, String>? headers}) async =>
@@ -41,7 +39,6 @@ void main() {
       expect(body['status'], 'degraded');
       expect((body['chroma'] as Map)['status'], 'unreachable');
       expect(body['firebaseProjectId'], 'my-project');
-      expect(body['adminCount'], 1);
     });
 
     test('never leaks a credential', () async {
@@ -49,8 +46,6 @@ void main() {
 
       expect(body, isNot(contains('sk-ant-123')));
       expect(body, isNot(contains('pa-123')));
-      // The admin roster is a count, not a list of uids.
-      expect(body, isNot(contains(adminUid)));
     });
   });
 

@@ -25,7 +25,7 @@ void main() {
     Widget home(QuestionnaireListLoader load) => MaterialApp(
           home: HomeScreen(
             loadQuestionnaires: load,
-            loadMe: () async => const MeResponse(uid: 'u1', isAdmin: false),
+            loadMe: () async => const MeResponse(uid: 'u1', accountType: AccountType.basic),
             user: const ProfileUser(email: 'tester@example.com'),
           ),
         );
