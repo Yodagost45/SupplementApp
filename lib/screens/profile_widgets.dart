@@ -22,14 +22,6 @@ class ProfileUser {
   static String? _nonEmpty(String? s) =>
       (s == null || s.trim().isEmpty) ? null : s.trim();
 
-  /// The handle at the top of the page: the part of the email before the @,
-  /// else the display name, else a generic word.
-  String get username {
-    final email = _nonEmpty(this.email);
-    if (email != null) return email.split('@').first;
-    return _nonEmpty(displayName) ?? 'Profile';
-  }
-
   /// The name under the picture, or null to leave the line out.
   String? get name => _nonEmpty(displayName);
 }

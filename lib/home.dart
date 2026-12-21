@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_ui_auth/firebase_ui_auth.dart';
 import 'package:flutter/material.dart';
@@ -27,6 +29,8 @@ class HomeScreen extends StatefulWidget {
     this.user,
     this.stats = const ProfileStats(),
     this.today,
+    this.refreshUser,
+    this.openAccountSettings,
   });
 
   /// Injectable so widget tests need no Firestore.
@@ -44,6 +48,14 @@ class HomeScreen extends StatefulWidget {
   /// For the calendar tab. Null means now.
   final DateTime? today;
 
+  /// Re-reads the user after Edit profile closes. Null reloads the signed-in
+  /// Firebase user. Tests pass their own.
+  final Future<ProfileUser> Function()? refreshUser;
+
+  /// Opens the account settings screen. Null opens FirebaseUI's. Tests pass
+  /// their own.
+  final Future<void> Function(BuildContext context)? openAccountSettings;
+
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -58,7 +70,35 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Every questionnaire, one row each.
   late Future<List<QuestionnaireSummary>> _questionnaires = widget.loadQuestionnaires();
 
-  late final ProfileUser _user = widget.user ?? ProfileUser.current();
+  late ProfileUser _user = widget.user ?? ProfileUser.current();
+
+  /// Keeps the name and picture current when they change elsewhere, such as
+  /// on the account settings screen. Only for the real signed-in user.
+  StreamSubscription<User?>? _userChanges;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.user == null) {
+      _userChanges = FirebaseAuth.instance.userChanges().listen((_) {
+        if (mounted) setState(() => _user = ProfileUser.current());
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _userChanges?.cancel();
+    _api.close();
+    super.dispose();
+  }
+
+  /// Reloads the signed-in user from Firebase, so a name changed on the
+  /// account settings screen shows without signing out and back in.
+  static Future<ProfileUser> _reloadFirebaseUser() async {
+    await FirebaseAuth.instance.currentUser?.reload();
+    return ProfileUser.current();
+  }
 
   Future<MeResponse> _loadMe() => (widget.loadMe ?? _api.me)();
 
@@ -94,8 +134,21 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// The account settings screen from FirebaseUI: name, sign-in methods,
   /// delete account. This was the old profile page.
-  void _openAccountSettings() {
-    Navigator.push(
+  Future<void> _openAccountSettings() async {
+    final open = widget.openAccountSettings ?? _openFirebaseAccountSettings;
+    await open(context);
+    if (!mounted) return;
+    try {
+      final user = await (widget.refreshUser ?? _reloadFirebaseUser)();
+      if (mounted) setState(() => _user = user);
+    } catch (e) {
+      // Signed out or offline: keep showing what we had.
+      print('[Profile] could not refresh the user: $e');
+    }
+  }
+
+  static Future<void> _openFirebaseAccountSettings(BuildContext context) {
+    return Navigator.push(
       context,
       MaterialPageRoute<void>(
         builder: (context) => ProfileScreen(
@@ -174,9 +227,9 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Scaffold(
         appBar: AppBar(
           automaticallyImplyLeading: false,
-          title: Text(
-            _user.username,
-            style: const TextStyle(fontWeight: FontWeight.bold),
+          title: const Text(
+            'Profile',
+            style: TextStyle(fontWeight: FontWeight.bold),
           ),
           actions: [
             IconButton(

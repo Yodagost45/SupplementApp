@@ -29,30 +29,19 @@ void main() {
     ),
   );
 
-  group('ProfileUser', () {
-    test('username is the email before the @', () {
-      expect(
-        const ProfileUser(
-          email: 'sam@example.com',
-          displayName: 'Sam',
-        ).username,
-        'sam',
-      );
-    });
-    test('falls back to the display name, then a generic word', () {
-      expect(const ProfileUser(displayName: 'Sam').username, 'Sam');
-      expect(const ProfileUser().username, 'Profile');
-      expect(const ProfileUser(displayName: '  ').name, isNull);
-    });
+  test('a blank display name leaves the name line out', () {
+    expect(const ProfileUser(displayName: '  ').name, isNull);
+    expect(const ProfileUser(displayName: ' Sam ').name, 'Sam');
   });
 
   testWidgets(
-    'header shows username, name, three zero stats and both buttons',
+    'header shows the Profile heading, name, three zero stats and both buttons',
     (tester) async {
       await tester.pumpWidget(profile());
       await tester.pumpAndSettle();
 
-      expect(find.widgetWithText(AppBar, 'jo.tester'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Profile'), findsOneWidget);
+      expect(find.text('jo.tester'), findsNothing);
       expect(find.text('Jo Tester'), findsOneWidget);
       expect(find.text('answers\ngenerated'), findsOneWidget);
       expect(find.text('supplement\nstreak'), findsOneWidget);
@@ -152,5 +141,29 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text("Can't reach the recommendation server"), findsOneWidget);
+  });
+
+  testWidgets('a name changed in Edit profile shows on return', (tester) async {
+    var opened = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          loadQuestionnaires: () async => const [],
+          loadMe: () async => const MeResponse(uid: 'u1', isAdmin: false),
+          user: const ProfileUser(displayName: 'Old Name'),
+          openAccountSettings: (context) async => opened++,
+          refreshUser: () async => const ProfileUser(displayName: 'New Name'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Old Name'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Edit profile'));
+    await tester.pumpAndSettle();
+
+    expect(opened, 1);
+    expect(find.text('New Name'), findsOneWidget);
+    expect(find.text('Old Name'), findsNothing);
   });
 }
