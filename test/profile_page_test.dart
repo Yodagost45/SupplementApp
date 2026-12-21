@@ -143,6 +143,7 @@ void main() {
     expect(find.text('Sign out'), findsOneWidget);
     expect(find.text('Manage documents'), findsNothing);
     expect(find.text('Edit questionnaires'), findsNothing);
+    expect(find.text('Edit news'), findsNothing);
   });
 
   testWidgets('admins also get the admin tools in the menu', (tester) async {
@@ -152,6 +153,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Manage documents'), findsOneWidget);
     expect(find.text('Edit questionnaires'), findsOneWidget);
+    expect(find.text('Edit news'), findsOneWidget);
   });
 
   testWidgets('an unreachable backend is announced on the profile', (

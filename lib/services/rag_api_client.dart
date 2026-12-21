@@ -141,6 +141,53 @@ class RagApiClient {
     _decode(response);
   }
 
+  /// Every news article, drafts included, newest edit first. Admin only.
+  Future<NewsListResponse> listNews() async {
+    final response = await _http.get(
+      baseUrl.resolve('/news'),
+      headers: await _headers(),
+    );
+    return NewsListResponse.fromJson(_decode(response));
+  }
+
+  /// One article with its CSS and body, ready to edit. Admin only.
+  Future<NewsArticle> getNews(String id) async {
+    final response = await _http.get(
+      baseUrl.resolve('/news/${Uri.encodeComponent(id)}'),
+      headers: await _headers(),
+    );
+    return NewsArticle.fromJson(_decode(response));
+  }
+
+  /// Creates an article. Admin only.
+  Future<NewsArticle> createNews(NewsArticleDraft draft) async {
+    final response = await _http.post(
+      baseUrl.resolve('/news'),
+      headers: await _headers(json: true),
+      body: jsonEncode(draft.toJson()),
+    );
+    return NewsArticle.fromJson(_decode(response));
+  }
+
+  /// Replaces an article's title, CSS, body and published flag. Admin only.
+  Future<NewsArticle> updateNews(String id, NewsArticleDraft draft) async {
+    final response = await _http.put(
+      baseUrl.resolve('/news/${Uri.encodeComponent(id)}'),
+      headers: await _headers(json: true),
+      body: jsonEncode(draft.toJson()),
+    );
+    return NewsArticle.fromJson(_decode(response));
+  }
+
+  /// Removes an article. Admin only.
+  Future<void> deleteNews(String id) async {
+    final response = await _http.delete(
+      baseUrl.resolve('/news/${Uri.encodeComponent(id)}'),
+      headers: await _headers(),
+    );
+    _decode(response);
+  }
+
   /// Streams the analysis of a completed questionnaire.
   ///
   /// Runs for tens of seconds and emits progress along the way, so the caller

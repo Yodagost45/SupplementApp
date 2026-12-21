@@ -12,9 +12,11 @@ import 'responses.dart';
 import 'routes/files.dart';
 import 'routes/ingest.dart';
 import 'routes/me.dart';
+import 'routes/news.dart';
 import 'routes/questionnaires.dart';
 import 'routes/recommend.dart';
 import 'storage/account_type_store.dart';
+import 'storage/news_store.dart';
 import 'storage/questionnaire_store.dart';
 import 'storage/vector_store.dart';
 
@@ -33,6 +35,7 @@ Handler createHandler({
   required VoyageClient voyage,
   required VectorStore store,
   required QuestionnaireStore questionnaires,
+  required NewsStore news,
   required AccountTypeStore accountTypes,
 }) {
   final routes = Cascade()
@@ -48,6 +51,7 @@ Handler createHandler({
         voyage: voyage,
         store: store,
         questionnaires: questionnaires,
+        news: news,
         accountTypes: accountTypes,
       ))
       .handler;
@@ -119,6 +123,11 @@ Router _publicRoutes(AppConfig config, VectorStore store) {
           'GET /questionnaires/<id>': 'admin',
           'PUT /questionnaires/<id>': 'admin',
           'DELETE /questionnaires/<id>': 'admin',
+          'GET /news': 'admin',
+          'POST /news': 'admin',
+          'GET /news/<id>': 'admin',
+          'PUT /news/<id>': 'admin',
+          'DELETE /news/<id>': 'admin',
         },
       });
     });
@@ -141,7 +150,7 @@ Handler _signedInRoutes({
       .call;
 }
 
-/// Routes that write to the shared corpus or the questionnaires.
+/// Routes that write to the shared corpus, the questionnaires or the news.
 ///
 /// Everything here changes what every user sees or is recommended, which is
 /// why the whole tier sits behind [requireAdmin] rather than each handler
@@ -151,6 +160,7 @@ Handler _adminRoutes({
   required VoyageClient voyage,
   required VectorStore store,
   required QuestionnaireStore questionnaires,
+  required NewsStore news,
   required AccountTypeStore accountTypes,
 }) {
   final router = Router(notFoundHandler: _notFound)
@@ -164,7 +174,14 @@ Handler _adminRoutes({
     ..post('/questionnaires', createQuestionnaireHandler(store: questionnaires))
     ..get('/questionnaires/<id>', getQuestionnaireHandler(store: questionnaires))
     ..put('/questionnaires/<id>', updateQuestionnaireHandler(store: questionnaires))
-    ..delete('/questionnaires/<id>', deleteQuestionnaireHandler(store: questionnaires));
+    ..delete('/questionnaires/<id>', deleteQuestionnaireHandler(store: questionnaires))
+    // Readers load published articles straight from Firestore; these are
+    // the admin's editing API, so drafts are visible here.
+    ..get('/news', listNewsHandler(store: news))
+    ..post('/news', createNewsHandler(store: news))
+    ..get('/news/<id>', getNewsHandler(store: news))
+    ..put('/news/<id>', updateNewsHandler(store: news))
+    ..delete('/news/<id>', deleteNewsHandler(store: news));
 
   return const Pipeline().addMiddleware(requireAdmin(accountTypes)).addHandler(router.call);
 }
