@@ -149,7 +149,8 @@ void main() {
       MaterialApp(
         home: HomeScreen(
           loadQuestionnaires: () async => const [],
-          loadMe: () async => const MeResponse(uid: 'u1', isAdmin: false),
+          // No MeResponse needed for this test; an unreachable server is fine.
+          loadMe: () async => throw Exception('offline'),
           user: const ProfileUser(displayName: 'Old Name'),
           openAccountSettings: (context) async => opened++,
           refreshUser: () async => const ProfileUser(displayName: 'New Name'),
