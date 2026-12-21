@@ -10,6 +10,8 @@ Widget host(Widget child) => MaterialApp(
     );
 
 void main() {
+  restoreTests();
+
   group('Date', () {
     testWidgets('reports YYYY/MM/DD once a date is picked', (tester) async {
       QuestionResponse? reported;
@@ -328,5 +330,131 @@ void main() {
 
       expect(reported?.value, 70.5);
     });
+  });
+}
+
+/// Restoring a saved answer: each type shows it and reports it back, and
+/// drops what no longer fits the question.
+void restoreTests() {
+  group('restoring a saved answer', () {
+    Future<QuestionResponse?> pumpRestored(
+      WidgetTester tester,
+      Map<String, dynamic> question,
+      QuestionResponse saved,
+    ) async {
+      QuestionResponse? reported;
+      await tester.pumpWidget(
+        host(
+          QuestionWidget(
+            question: question,
+            initialAnswer: saved,
+            onAnswerChanged: (r) => reported = r,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return reported;
+    }
+
+    testWidgets('Radio', (tester) async {
+      final reported = await pumpRestored(tester, {
+        'question': 'Q?',
+        'question_type': 'Radio',
+        'answer_array': ['A', 'B'],
+      }, const QuestionResponse.text('B'));
+      expect(reported?.value, 'B');
+      expect(tester.widget<Radio<String>>(find.byType(Radio<String>).last).groupValue, 'B');
+    });
+
+    testWidgets('Radio ignores an option that was removed', (tester) async {
+      final reported = await pumpRestored(tester, {
+        'question': 'Q?',
+        'question_type': 'Radio',
+        'answer_array': ['A', 'B'],
+      }, const QuestionResponse.text('Gone'));
+      expect(reported, isNull);
+    });
+
+    testWidgets('Multiple choice keeps only options that still exist', (tester) async {
+      final reported = await pumpRestored(tester, {
+        'question': 'Q?',
+        'question_type': 'Multiple choice',
+        'answer_array': ['A', 'B', 'C'],
+      }, const QuestionResponse.text('C; Gone; A'));
+      expect(reported?.value, 'A; C');
+    });
+
+    testWidgets('Text input', (tester) async {
+      final reported = await pumpRestored(tester, {
+        'question': 'Q?',
+        'question_type': 'Text input',
+      }, const QuestionResponse.text('hello'));
+      expect(reported?.value, 'hello');
+      expect(find.text('hello'), findsOneWidget);
+    });
+
+    testWidgets('Slider with options', (tester) async {
+      final reported = await pumpRestored(tester, {
+        'question': 'Q?',
+        'question_type': 'Slider',
+        'options': ['Low', 'Mid', 'High'],
+      }, const QuestionResponse.text('High'));
+      expect(reported?.value, 'High');
+      expect(find.text('Drag the slider to answer'), findsNothing);
+    });
+
+    testWidgets('plain Slider', (tester) async {
+      final reported = await pumpRestored(tester, {
+        'question': 'Q?',
+        'question_type': 'Slider',
+        'left_text': 'L',
+        'right_text': 'R',
+      }, const QuestionResponse.text('73'));
+      expect(reported?.value, '73');
+    });
+
+    testWidgets('Date', (tester) async {
+      final reported = await pumpRestored(tester, {
+        'question': 'Q?',
+        'question_type': 'Date',
+      }, const QuestionResponse.text('1990/05/02'));
+      expect(reported?.value, '1990/05/02');
+      expect(find.text('1990/05/02'), findsOneWidget);
+    });
+
+    testWidgets('Ranking keeps the saved order', (tester) async {
+      final reported = await pumpRestored(tester, {
+        'question': 'Q?',
+        'question_type': 'Ranking',
+        'answer_array': ['A', 'B', 'C'],
+      }, QuestionResponse.ranking(['C', 'A', 'B']));
+      expect(reported?.order, ['C', 'A', 'B']);
+    });
+
+    testWidgets('Ranking falls back when the options changed', (tester) async {
+      final reported = await pumpRestored(tester, {
+        'question': 'Q?',
+        'question_type': 'Ranking',
+        'answer_array': ['A', 'B', 'D'],
+      }, QuestionResponse.ranking(['C', 'A', 'B']));
+      expect(reported?.order, ['A', 'B', 'D']);
+    });
+
+    testWidgets('Number with its unit', (tester) async {
+      final reported = await pumpRestored(tester, {
+        'question': 'Q?',
+        'question_type': 'Number',
+        'unit_types': ['kg', 'lb'],
+      }, const QuestionResponse.number(150, 'lb'));
+      expect(reported?.value, 150);
+      expect(reported?.unit, 'lb');
+      expect(find.text('150'), findsOneWidget);
+    });
+  });
+
+  test('parses stored dates and rejects impossible ones', () {
+    expect(parseAnswerDate('1990/05/02'), DateTime(1990, 5, 2));
+    expect(parseAnswerDate('2020/02/31'), isNull);
+    expect(parseAnswerDate('soon'), isNull);
   });
 }

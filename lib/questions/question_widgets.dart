@@ -61,6 +61,28 @@ String formatAnswerDate(DateTime date) =>
     '${date.month.toString().padLeft(2, '0')}/'
     '${date.day.toString().padLeft(2, '0')}';
 
+/// Reads a date stored by [formatAnswerDate]. Null if it isn't one.
+DateTime? parseAnswerDate(String text) {
+  final match = RegExp(r'^(\d{4})/(\d{2})/(\d{2})$').firstMatch(text.trim());
+  if (match == null) return null;
+  final [year, month, day] = [for (var i = 1; i <= 3; i++) int.parse(match.group(i)!)];
+  final date = DateTime(year, month, day);
+  // DateTime rolls 2020/02/31 over into March rather than rejecting it.
+  return date.month == month && date.day == day ? date : null;
+}
+
+/// Hands a restored answer back to the parent once the first frame is built.
+///
+/// A question shown with a previously saved answer must count as answered,
+/// but only for what the widget could actually restore: an option that has
+/// since been removed shows nothing, so it must not be reported either.
+/// Reported after the frame because the parent may be mid-build.
+void reportRestored(State state, ValueChanged<QuestionResponse> report, QuestionResponse response) {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (state.mounted) report(response);
+  });
+}
+
 /// `question_type: "Date"` — a single date, stored as `YYYY/MM/DD`.
 ///
 /// A picker rather than a text field: a typed date needs parsing, locale
@@ -73,10 +95,14 @@ class DateQuestionWidget extends StatefulWidget {
     required this.onAnswerChanged,
     this.firstDate,
     this.lastDate,
+    this.initialAnswer,
   });
 
   final String question;
   final ValueChanged<QuestionResponse> onAnswerChanged;
+
+  /// A previously saved answer to show, if any.
+  final QuestionResponse? initialAnswer;
   final DateTime? firstDate;
   final DateTime? lastDate;
 
@@ -86,6 +112,17 @@ class DateQuestionWidget extends StatefulWidget {
 
 class _DateQuestionWidgetState extends State<DateQuestionWidget> {
   DateTime? _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    final saved = widget.initialAnswer?.value;
+    final date = saved is String ? parseAnswerDate(saved) : null;
+    if (date != null) {
+      _selected = date;
+      reportRestored(this, widget.onAnswerChanged, QuestionResponse.text(formatAnswerDate(date)));
+    }
+  }
 
   Future<void> _pick() async {
     final now = DateTime.now();
@@ -157,18 +194,30 @@ class RankingQuestionWidget extends StatefulWidget {
     required this.question,
     required this.answer_array,
     required this.onAnswerChanged,
+    this.initialAnswer,
   });
 
   final String question;
   final List<String> answer_array;
   final ValueChanged<QuestionResponse> onAnswerChanged;
 
+  /// A previously saved order. Used only if it holds exactly the current
+  /// options; otherwise the options have changed and the default order shows.
+  final QuestionResponse? initialAnswer;
+
   @override
   State<RankingQuestionWidget> createState() => _RankingQuestionWidgetState();
 }
 
 class _RankingQuestionWidgetState extends State<RankingQuestionWidget> {
-  late List<String> _order = [...widget.answer_array];
+  late final List<String> _order = _restoredOrder() ?? [...widget.answer_array];
+
+  List<String>? _restoredOrder() {
+    final saved = widget.initialAnswer?.order;
+    if (saved == null || saved.length != widget.answer_array.length) return null;
+    final sameOptions = saved.toSet().containsAll(widget.answer_array);
+    return sameOptions ? [...saved] : null;
+  }
 
   @override
   void initState() {
@@ -258,9 +307,13 @@ class NumberQuestionWidget extends StatefulWidget {
     required this.question,
     required this.onAnswerChanged,
     this.unit_types = const [],
+    this.initialAnswer,
   });
 
   final String question;
+
+  /// A previously saved answer to show, if any.
+  final QuestionResponse? initialAnswer;
 
   /// Zero, one or two labels. More than two is rejected by the dispatch.
   final List<String> unit_types;
@@ -279,6 +332,18 @@ class _NumberQuestionWidgetState extends State<NumberQuestionWidget> {
 
   /// Only a choice between two is worth a control; one unit is just a label.
   bool get _hasToggle => widget.unit_types.length > 1;
+
+  @override
+  void initState() {
+    super.initState();
+    final saved = widget.initialAnswer;
+    if (saved?.value case final num number) {
+      _controller.text = '$number';
+      // Keep the saved unit only if the question still offers it.
+      if (saved!.unit != null && widget.unit_types.contains(saved.unit)) _unit = saved.unit;
+      reportRestored(this, widget.onAnswerChanged, QuestionResponse.number(number, _unit));
+    }
+  }
 
   @override
   void dispose() {
@@ -364,10 +429,18 @@ class _NumberQuestionWidgetState extends State<NumberQuestionWidget> {
 }
 
 class QuestionWidget extends StatelessWidget {
-  QuestionWidget({super.key, required this.question, required this.onAnswerChanged});
+  QuestionWidget({
+    super.key,
+    required this.question,
+    required this.onAnswerChanged,
+    this.initialAnswer,
+  });
 
   final dynamic question;
   final ValueChanged<QuestionResponse> onAnswerChanged;
+
+  /// The user's last saved answer, shown when the quiz is reopened.
+  final QuestionResponse? initialAnswer;
 
   @override
   Widget build(BuildContext context) {
@@ -386,6 +459,7 @@ class QuestionWidget extends StatelessWidget {
               question: question_text,
               answer_array: answer_array,
               onAnswerChanged: onAnswerChanged,
+              initialAnswer: initialAnswer,
             );
           }
 
@@ -395,6 +469,7 @@ class QuestionWidget extends StatelessWidget {
               question: question_text,
               answer_array: answer_array,
               onAnswerChanged: onAnswerChanged,
+              initialAnswer: initialAnswer,
             );
           }
 
@@ -402,6 +477,7 @@ class QuestionWidget extends StatelessWidget {
           return TextInputQuestionWidget(
             question: question_text,
             onAnswerChanged: onAnswerChanged,
+            initialAnswer: initialAnswer,
           );
 
         case 'Slider':
@@ -416,6 +492,7 @@ class QuestionWidget extends StatelessWidget {
               right_text: right_text,
               options: usableOptions ? options : null,
               onAnswerChanged: onAnswerChanged,
+              initialAnswer: initialAnswer,
             );
           }
 
@@ -423,6 +500,7 @@ class QuestionWidget extends StatelessWidget {
           return DateQuestionWidget(
             question: question_text,
             onAnswerChanged: onAnswerChanged,
+            initialAnswer: initialAnswer,
           );
 
         case 'Ranking':
@@ -431,6 +509,7 @@ class QuestionWidget extends StatelessWidget {
               question: question_text,
               answer_array: answer_array,
               onAnswerChanged: onAnswerChanged,
+              initialAnswer: initialAnswer,
             );
           }
 
@@ -444,6 +523,7 @@ class QuestionWidget extends StatelessWidget {
               question: question_text,
               unit_types: unit_types,
               onAnswerChanged: onAnswerChanged,
+              initialAnswer: initialAnswer,
             );
           }
       }
@@ -460,11 +540,15 @@ class RadioQuestionWidget extends StatefulWidget {
     required this.question,
     required this.answer_array,
     required this.onAnswerChanged,
+    this.initialAnswer,
   });
 
   final String question;
   final List<String> answer_array;
   final ValueChanged<QuestionResponse> onAnswerChanged;
+
+  /// A previously saved answer, shown if it is still one of the options.
+  final QuestionResponse? initialAnswer;
 
   @override
   State<RadioQuestionWidget> createState() => _RadioQuestionWidgetState();
@@ -472,6 +556,16 @@ class RadioQuestionWidget extends StatefulWidget {
 
 class _RadioQuestionWidgetState extends State<RadioQuestionWidget> {
   String? _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    final saved = widget.initialAnswer?.value;
+    if (saved is String && widget.answer_array.contains(saved)) {
+      _selected = saved;
+      reportRestored(this, widget.onAnswerChanged, QuestionResponse.text(saved));
+    }
+  }
 
   void _selectOption(String? option) {
     if (option == _selected) return;
@@ -541,11 +635,16 @@ class MultipleChoiceQuestionWidget extends StatefulWidget {
     required this.question,
     required this.answer_array,
     required this.onAnswerChanged,
+    this.initialAnswer,
   });
 
   final String question;
   final List<String> answer_array;
   final ValueChanged<QuestionResponse> onAnswerChanged;
+
+  /// A previously saved answer: the chosen options joined with `; `. Options
+  /// that no longer exist are dropped.
+  final QuestionResponse? initialAnswer;
 
   @override
   State<MultipleChoiceQuestionWidget> createState() =>
@@ -555,6 +654,19 @@ class MultipleChoiceQuestionWidget extends StatefulWidget {
 class _MultipleChoiceQuestionWidgetState
     extends State<MultipleChoiceQuestionWidget> {
   final Set<String> _selected = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    final saved = widget.initialAnswer?.value;
+    if (saved is! String) return;
+    final chosen = saved.split('; ').toSet();
+    // In option order, the same order a fresh selection would have.
+    _selected.addAll(widget.answer_array.where(chosen.contains));
+    if (_selected.isNotEmpty) {
+      reportRestored(this, widget.onAnswerChanged, QuestionResponse.text(_selected.join('; ')));
+    }
+  }
 
   void _toggleOption(String option) {
     setState(() {
@@ -625,10 +737,14 @@ class TextInputQuestionWidget extends StatefulWidget {
     super.key,
     required this.question,
     required this.onAnswerChanged,
+    this.initialAnswer,
   });
 
   final String question;
   final ValueChanged<QuestionResponse> onAnswerChanged;
+
+  /// A previously saved answer to show, if any.
+  final QuestionResponse? initialAnswer;
 
   @override
   State<TextInputQuestionWidget> createState() =>
@@ -637,6 +753,16 @@ class TextInputQuestionWidget extends StatefulWidget {
 
 class _TextInputQuestionWidgetState extends State<TextInputQuestionWidget> {
   final TextEditingController _controller = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    final saved = widget.initialAnswer;
+    if (saved != null && saved.value is String && saved.isAnswered) {
+      _controller.text = saved.value! as String;
+      reportRestored(this, widget.onAnswerChanged, saved);
+    }
+  }
 
   @override
   void dispose() {
@@ -684,7 +810,12 @@ class SliderQuestionWidget extends StatefulWidget {
     this.left_text,
     this.right_text,
     this.options,
+    this.initialAnswer,
   });
+
+  /// A previously saved answer: an option's text, or a number on a plain
+  /// slider. Restoring it counts as having moved the handle.
+  final QuestionResponse? initialAnswer;
 
   final String question;
 
@@ -712,6 +843,20 @@ class _SliderQuestionWidgetState extends State<SliderQuestionWidget> {
   bool _touched = false;
 
   List<String>? get _options => widget.options;
+
+  @override
+  void initState() {
+    super.initState();
+    final saved = widget.initialAnswer?.value;
+    if (saved is! String) return;
+    final double? position = _options == null
+        ? double.tryParse(saved)
+        : switch (_options!.indexOf(saved)) { -1 => null, final i => i.toDouble() };
+    if (position == null || position < 0 || position > _max) return;
+    _value = position.roundToDouble();
+    _touched = true;
+    reportRestored(this, widget.onAnswerChanged, QuestionResponse.text(_current));
+  }
 
   /// 0–100 for a plain slider, or one stop per option.
   double get _max => _options == null ? 100 : (_options!.length - 1).toDouble();
