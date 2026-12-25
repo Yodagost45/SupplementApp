@@ -184,10 +184,10 @@ class _DateQuestionWidgetState extends State<DateQuestionWidget> {
 
 /// `question_type: "Ranking"` — drag the options into preferred order.
 ///
-/// Counts as answered as soon as it is shown. Unlike a slider's hidden
+/// Reports its starting order as soon as it is built. Unlike a slider's hidden
 /// midpoint, the order here is fully visible, so leaving it alone is a real
-/// choice the user can see and accept rather than a default standing in for an
-/// answer they never gave.
+/// choice the user can see and accept. The quiz page counts that order as an
+/// answer only once the question has been on screen.
 class RankingQuestionWidget extends StatefulWidget {
   const RankingQuestionWidget({
     super.key,
@@ -205,25 +205,27 @@ class RankingQuestionWidget extends StatefulWidget {
   /// options; otherwise the options have changed and the default order shows.
   final QuestionResponse? initialAnswer;
 
+  /// The saved order, or null when it does not hold exactly [options].
+  static List<String>? restoredOrder(QuestionResponse? answer, List<String> options) {
+    final saved = answer?.order;
+    if (saved == null || saved.length != options.length) return null;
+    return saved.toSet().containsAll(options) ? [...saved] : null;
+  }
+
   @override
   State<RankingQuestionWidget> createState() => _RankingQuestionWidgetState();
 }
 
 class _RankingQuestionWidgetState extends State<RankingQuestionWidget> {
-  late final List<String> _order = _restoredOrder() ?? [...widget.answer_array];
-
-  List<String>? _restoredOrder() {
-    final saved = widget.initialAnswer?.order;
-    if (saved == null || saved.length != widget.answer_array.length) return null;
-    final sameOptions = saved.toSet().containsAll(widget.answer_array);
-    return sameOptions ? [...saved] : null;
-  }
+  late final List<String> _order =
+      RankingQuestionWidget.restoredOrder(widget.initialAnswer, widget.answer_array) ??
+      [...widget.answer_array];
 
   @override
   void initState() {
     super.initState();
-    // Report the starting order immediately so the question is answered even
-    // if the user agrees with how it arrived.
+    // Report the starting order immediately so there is an answer to count
+    // even if the user agrees with how it arrived.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) widget.onAnswerChanged(QuestionResponse.ranking(_order));
     });

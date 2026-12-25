@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rag_contracts/rag_contracts.dart';
 
+import 'copy_all.dart';
+
 final now = DateTime(2026, 12, 18, 20);
 
 final vitaminD = NewsArticle(
@@ -72,6 +74,25 @@ void main() {
     visit(paragraph.text, const TextStyle());
     expect(colour, const Color(0xff2e7d32));
     expect(find.textContaining('10 micrograms a day.', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('an article can be copied, keeping its paragraph breaks', (tester) async {
+    const article = NewsArticle(
+      id: 'zinc',
+      title: 'Zinc',
+      blocks: [
+        NewsBlock(tag: 'h1', text: 'Benefits of zinc'),
+        NewsBlock(tag: 'p', text: 'Zinc helps.'),
+        NewsBlock(tag: 'p', text: 'Eat nuts.'),
+      ],
+    );
+    await tester.pumpWidget(const MaterialApp(home: NewsArticleScreen(article: article)));
+    await tester.pumpAndSettle();
+
+    final copied =
+        await copyAll(tester, find.textContaining('Zinc helps.', findRichText: true));
+
+    expect(copied, 'Benefits of zinc\n\nZinc helps.\n\nEat nuts.');
   });
 
   testWidgets('says so when nothing is published', (tester) async {

@@ -4,6 +4,8 @@ import 'package:rag_contracts/rag_contracts.dart';
 import '../news/article_view.dart';
 import '../news/news_css.dart';
 import '../services/news_repository.dart';
+import '../widgets/copy_separated.dart';
+import '../widgets/copyable_area.dart';
 import 'admin_news_screen.dart' show describeEditDate;
 
 /// The News feed tab: every published article, newest first.
@@ -166,6 +168,7 @@ class _ArticleCard extends StatelessWidget {
 }
 
 /// One article, full page, styled by its own CSS exactly as in the editor.
+/// Readers can select and copy its text.
 class NewsArticleScreen extends StatelessWidget {
   const NewsArticleScreen({super.key, required this.article});
 
@@ -177,12 +180,17 @@ class NewsArticleScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(title: Text(article.title)),
-      body: SingleChildScrollView(
-        child: Center(
-          child: ConstrainedBox(
-            // A readable line length on a wide browser window.
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: ArticleView(css: css, blocks: article.blocks, framed: false),
+      body: CopyableArea(
+        child: SingleChildScrollView(
+          child: Center(
+            child: ConstrainedBox(
+              // A readable line length on a wide browser window.
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: CopySeparated(
+                separator: '\n\n',
+                child: ArticleView(css: css, blocks: article.blocks, framed: false),
+              ),
+            ),
           ),
         ),
       ),

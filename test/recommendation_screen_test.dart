@@ -9,6 +9,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:rag_contracts/rag_contracts.dart';
 
+import 'copy_all.dart';
+
 const _request = RecommendationRequest(
   questionnaireId: 'q1',
   answers: [
@@ -143,15 +145,15 @@ void main() {
 
   testWidgets('the medical disclaimer stays visible without scrolling', (tester) async {
     // It is pinned rather than appended to the list: a long result used to
-    // push it off-screen, which is exactly when it matters most. A finder only
-    // sees built widgets, so this fails if it ever goes back in the scroll.
+    // push it off-screen, which is exactly when it matters most. Only text on
+    // screen is hit-testable, so this fails if it ever goes back in the scroll.
     await tester.pumpWidget(screenFor([
       RecommendationsEvent(_longResult),
       const DoneEvent(stopReason: 'end_turn'),
     ]));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('not personal medical advice'), findsOneWidget);
+    expect(find.textContaining('not personal medical advice').hitTestable(), findsOneWidget);
   });
 
   testWidgets('an empty recommendation list says so plainly', (tester) async {
@@ -185,5 +187,21 @@ void main() {
 
     expect(find.textContaining('connection closed'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
+  });
+
+  testWidgets('select all copies the whole result, one line per piece of text', (tester) async {
+    await tester.pumpWidget(screenFor([
+      RecommendationsEvent(_longResult),
+      const DoneEvent(stopReason: 'end_turn'),
+    ]));
+    await tester.pumpAndSettle();
+
+    final copied = await copyAll(tester, find.textContaining('Several suggestions.'));
+
+    expect(copied, contains('Supplement 0\nMedium\nTier 2'));
+    expect(copied, contains('DOSE\n100 mg/day\nCAUTIONS\n• A caution'));
+    // Below the fold, and the pinned disclaimer after it.
+    expect(copied, contains('\n\nSupplement 5\n'));
+    expect(copied, contains('\n\nThese suggestions summarise'));
   });
 }

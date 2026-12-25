@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth_flutterfire_ui/home.dart';
 import 'package:firebase_auth_flutterfire_ui/models/question_response.dart';
+import 'package:firebase_auth_flutterfire_ui/questions/quiz_progress_bar.dart';
 import 'package:firebase_auth_flutterfire_ui/screens/generate_results_button.dart';
 import 'package:firebase_auth_flutterfire_ui/services/answers_repository.dart';
 import 'package:flutter/material.dart';
@@ -34,6 +35,7 @@ void main() {
       bool restore = false,
       bool subscriber = true,
       void Function(BuildContext)? openSubscribe,
+      QuestionResponse saved = const QuestionResponse.text('stale'),
     }) => MaterialApp(
       home: Scaffold(
         body: FutureQuestionBuilder(
@@ -54,7 +56,7 @@ void main() {
             // for this quiz that the new save must replace.
             loadSavedAnswers: (_) async => {
               'other': {'o1': const QuestionResponse.text('from another quiz')},
-              'quiz1': {'q0': const QuestionResponse.text('stale')},
+              'quiz1': {'q0': saved},
               'deleted': {'d1': const QuestionResponse.text('inactive')},
             },
             loadActiveIds: () async => {'quiz1', 'other'},
@@ -185,6 +187,119 @@ void main() {
       await tester.pumpAndSettle();
       expect(saves.single.answers.keys, ['q0']);
       expect(saves.single.answers['q0']!.value, 'stale');
+    });
+
+    group('progress bar', () {
+      Map<String, dynamic> ranking(String id) => {
+        '_question_id': id,
+        'question': 'Rank these?',
+        'question_type': 'Ranking',
+        'answer_array': ['A', 'B', 'C'],
+      };
+
+      (int, int) progress(WidgetTester tester) {
+        final bar = tester.widget<QuizProgressBar>(find.byType(QuizProgressBar));
+        return (bar.answered, bar.total);
+      }
+
+      double top(WidgetTester tester, String text) => tester.getTopLeft(find.text(text)).dy;
+
+      testWidgets('follows answers given and cleared, and stays put', (tester) async {
+        await tester.pumpWidget(quiz(textQuestions(12)));
+        await tester.pumpAndSettle();
+        expect(progress(tester), (0, 12));
+
+        await tester.enterText(find.byType(TextField).first, 'yes');
+        await tester.pumpAndSettle();
+        expect(progress(tester), (1, 12));
+        final indicator = tester.widget<LinearProgressIndicator>(
+          find.byType(LinearProgressIndicator),
+        );
+        expect(indicator.value, closeTo(1 / 12, 0.001));
+
+        await tester.enterText(find.byType(TextField).first, '');
+        await tester.pumpAndSettle();
+        expect(progress(tester), (0, 12));
+
+        final before = tester.getTopLeft(find.byType(QuizProgressBar));
+        await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -600));
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(find.byType(QuizProgressBar)), before);
+      });
+
+      testWidgets('starts with the restored answers', (tester) async {
+        await tester.pumpWidget(quiz(textQuestions(2), restore: true));
+        await tester.pumpAndSettle();
+        expect(progress(tester), (1, 2));
+      });
+
+      testWidgets('counts a ranking on screen straight away', (tester) async {
+        await tester.pumpWidget(quiz([ranking('r')]));
+        await tester.pumpAndSettle();
+        expect(progress(tester), (1, 1));
+      });
+
+      testWidgets('counts and saves a ranking further down only once seen', (tester) async {
+        await tester.pumpWidget(quiz([...textQuestions(12), ranking('r')]));
+        await tester.pumpAndSettle();
+        expect(progress(tester), (0, 13));
+
+        await tester.enterText(find.byType(TextField).first, 'yes');
+        await tester.tap(find.widgetWithText(OutlinedButton, 'Save'));
+        await tester.pumpAndSettle();
+        expect(saves.single.answers.keys, ['q0']);
+
+        await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -5000));
+        await tester.pumpAndSettle();
+        expect(progress(tester), (2, 13));
+
+        // Still counted after scrolling away again.
+        await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 5000));
+        await tester.pumpAndSettle();
+        expect(progress(tester), (2, 13));
+      });
+
+      testWidgets('counts a previously saved ranking without it being seen', (tester) async {
+        await tester.pumpWidget(
+          quiz(
+            [...textQuestions(13).skip(1), ranking('q0')],
+            restore: true,
+            saved: QuestionResponse.ranking(const ['C', 'A', 'B']),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(progress(tester), (1, 13));
+      });
+
+      testWidgets('a tap goes to the next unanswered question, then wraps', (tester) async {
+        await tester.pumpWidget(quiz(textQuestions(12)));
+        await tester.pumpAndSettle();
+        // Leaves 0, 5 and 11 unanswered.
+        for (final i in [1, 2, 3, 4, 6, 7, 8, 9, 10]) {
+          await tester.enterText(find.byType(TextField).at(i), 'x');
+        }
+        // Let the field finish scrolling its caret into view first.
+        await tester.pumpAndSettle();
+        tester
+            .widget<SingleChildScrollView>(find.byType(SingleChildScrollView))
+            .controller!
+            .jumpTo(0);
+        await tester.pumpAndSettle();
+        final barBottom = tester.getBottomLeft(find.byType(QuizProgressBar)).dy;
+        final firstTop = top(tester, 'Question 0?');
+
+        await tester.tap(find.byType(QuizProgressBar));
+        await tester.pumpAndSettle();
+        expect(top(tester, 'Question 5?'), closeTo(barBottom + 8, 1));
+
+        await tester.tap(find.byType(QuizProgressBar));
+        await tester.pumpAndSettle();
+        expect(find.text('Question 11?').hitTestable(), findsOneWidget);
+
+        await tester.tap(find.byType(QuizProgressBar));
+        await tester.pumpAndSettle();
+        expect(top(tester, 'Question 0?'), firstTop);
+      });
     });
   });
 

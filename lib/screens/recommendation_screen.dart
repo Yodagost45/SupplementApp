@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:rag_contracts/rag_contracts.dart';
 
 import '../services/rag_api_client.dart';
+import '../widgets/copy_separated.dart';
+import '../widgets/copyable_area.dart';
 
 /// Shows the analysis of a completed questionnaire.
 ///
@@ -176,6 +178,8 @@ class _Working extends StatelessWidget {
   }
 }
 
+/// The finished analysis. Its text can be selected and copied, so it can be
+/// shared with a doctor or looked up.
 class _Results extends StatelessWidget {
   const _Results({required this.result});
 
@@ -183,29 +187,40 @@ class _Results extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
-        child: Column(
-          children: [
-            Expanded(child: _scrollingBody(context)),
-            // Pinned rather than appended to the list. It used to sit at the
-            // bottom of the scroll, where a long result pushed it off-screen —
-            // which is precisely when it matters most.
-            const Divider(height: 1),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 12, 16, 16),
-              child: _Disclaimer(),
+    return CopyableArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: CopySeparated(
+            separator: '\n\n',
+            child: Column(
+              children: [
+                Expanded(child: _scrollingBody(context)),
+                // Pinned rather than appended to the list. It used to sit at the
+                // bottom of the scroll, where a long result pushed it off-screen —
+                // which is precisely when it matters most.
+                const Divider(height: 1),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  child: _Disclaimer(),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
   Widget _scrollingBody(BuildContext context) {
-    return ListView(
-          padding: const EdgeInsets.all(16),
+    // Not a ListView: that only builds what is near the screen, so "select
+    // all" would miss the rest.
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: CopySeparated(
+        separator: '\n\n',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (result.summary.isNotEmpty)
               Card(
@@ -228,10 +243,13 @@ class _Results extends StatelessWidget {
                 ),
               ),
             for (final recommendation in result.recommendations)
-              _RecommendationCard(recommendation: recommendation),
-            if (result.notCovered.isNotEmpty) _NotCovered(items: result.notCovered),
+              CopySeparated(child: _RecommendationCard(recommendation: recommendation)),
+            if (result.notCovered.isNotEmpty)
+              CopySeparated(child: _NotCovered(items: result.notCovered)),
           ],
-        );
+        ),
+      ),
+    );
   }
 }
 

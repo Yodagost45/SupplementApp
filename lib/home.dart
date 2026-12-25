@@ -7,6 +7,7 @@ import 'package:rag_contracts/rag_contracts.dart';
 
 import 'models/question_response.dart';
 import 'questions/question_widgets.dart';
+import 'questions/quiz_progress_bar.dart';
 import 'screens/admin_files_screen.dart';
 import 'screens/admin_news_screen.dart';
 import 'screens/admin_questionnaires_screen.dart';
@@ -623,6 +624,15 @@ class _FutureQuestionBuilderState extends State<FutureQuestionBuilder> {
   /// The latest saved answer to each question of this quiz, shown on open.
   Map<String, QuestionResponse> _restored = const {};
 
+  /// Ranking questions still showing a starting order the user has not seen.
+  /// They count as unanswered until they have been on screen, unless a saved
+  /// order was filled in.
+  final Set<String> _unseenRankings = {};
+
+  final GlobalKey _viewportKey = GlobalKey();
+  final Map<String, GlobalKey> _questionKeys = {};
+  bool _seenCheckScheduled = false;
+
   Future<List<Map<String, dynamic>>> _load() async {
     // Both reads at once. The saved-answers read never throws, so it can wait
     // unobserved while the questions load.
@@ -631,6 +641,15 @@ class _FutureQuestionBuilderState extends State<FutureQuestionBuilder> {
         : Future.value(const <String, QuestionResponse>{});
     final questions = await widget.loadQuestions(widget.questionaire_ID);
     _restored = await saved;
+    for (final q in questions) {
+      final id = q['_question_id'] as String;
+      _questionKeys[id] = GlobalKey();
+      if (q['question_type'] != 'Ranking') continue;
+      final options = (q['answer_array'] as List?)?.cast<String>() ?? const <String>[];
+      if (RankingQuestionWidget.restoredOrder(_restored[id], options) == null) {
+        _unseenRankings.add(id);
+      }
+    }
     return questions;
   }
 
@@ -652,10 +671,71 @@ class _FutureQuestionBuilderState extends State<FutureQuestionBuilder> {
   }
 
   void _setAnswer(String questionId, QuestionResponse response) {
+    final wasAnswered = _isAnswered(questionId);
+    // A ranking's first report is its starting order; any later one is the
+    // user dragging, so they have certainly seen it.
+    if (_answers.containsKey(questionId)) _unseenRankings.remove(questionId);
     _answers[questionId] = response;
+    // Only the progress bar depends on this, and only on answered or not.
+    if (_isAnswered(questionId) != wasAnswered) setState(() {});
   }
 
-  bool _isAnswered(String questionId) => _answers[questionId]?.isAnswered ?? false;
+  bool _isAnswered(String questionId) =>
+      !_unseenRankings.contains(questionId) && (_answers[questionId]?.isAnswered ?? false);
+
+  /// Looks for newly seen rankings after the next frame. Deferred because
+  /// scroll notifications can arrive mid-layout.
+  bool _scheduleSeenCheck(Notification _) {
+    if (_unseenRankings.isEmpty || _seenCheckScheduled) return false;
+    _seenCheckScheduled = true;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        _seenCheckScheduled = false;
+        if (mounted) _markSeenRankings();
+      })
+      ..ensureVisualUpdate();
+    return false;
+  }
+
+  void _markSeenRankings() {
+    final height = _viewportKey.currentContext?.size?.height;
+    if (height == null) return;
+    final seen = _unseenRankings.where((id) {
+      final span = _spanInViewport(id);
+      if (span == null) return false;
+      // Its end is on screen, or it is so tall that it fills the screen.
+      return (span.bottom > 0 && span.bottom <= height) ||
+          (span.top <= 0 && span.bottom >= height);
+    }).toList();
+    if (seen.isNotEmpty) setState(() => _unseenRankings.removeAll(seen));
+  }
+
+  /// Where a question sits relative to the top of the visible area.
+  ({double top, double bottom})? _spanInViewport(String questionId) {
+    final viewport = _viewportKey.currentContext?.findRenderObject();
+    final box = _questionKeys[questionId]?.currentContext?.findRenderObject();
+    if (viewport == null || box is! RenderBox) return null;
+    final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
+    return (top: top, bottom: top + box.size.height);
+  }
+
+  /// Scrolls to the next unanswered question below the current position, or
+  /// back to the first one when there is none further down.
+  void _goToNextUnanswered(List<Map<String, dynamic>> data) {
+    final position = _scrollController.position;
+    final targets = [
+      for (final q in data)
+        if (!_isAnswered(q['_question_id'] as String))
+          if (_spanInViewport(q['_question_id'] as String) case final span?)
+            (position.pixels + span.top).clamp(0.0, position.maxScrollExtent),
+    ];
+    if (targets.isEmpty) return;
+    _scrollController.animateTo(
+      targets.firstWhere((t) => t > position.pixels + 1, orElse: () => targets.first),
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeInOut,
+    );
+  }
 
   void _snack(String message) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
@@ -800,45 +880,58 @@ class _FutureQuestionBuilderState extends State<FutureQuestionBuilder> {
         }
         return Column(
           children: [
+            QuizProgressBar(
+              answered: data.where((q) => _isAnswered(q['_question_id'] as String)).length,
+              total: data.length,
+              onTap: () => _goToNextUnanswered(data),
+            ),
             Expanded(
-              child: Scrollbar(
-                controller: _scrollController,
-                child: SingleChildScrollView(
-                  controller: _scrollController,
-                  child: Column(
-                    children: [
-                      if (_restored.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                          child: Text(
-                            'Your last saved answers are filled in.',
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
-                      for (var i = 0; i < data.length; i++) ...[
-                        QuestionWidget(
-                          key: ValueKey(data[i]['_question_id']),
-                          question: data[i],
-                          initialAnswer: _restored[data[i]['_question_id']],
-                          onAnswerChanged: (answer) => _setAnswer(
-                            data[i]['_question_id'] as String,
-                            answer,
-                          ),
-                        ),
-                        if (i < data.length - 1)
-                          Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: kQuestionMaxWidth),
-                              child: const Padding(
-                                padding: EdgeInsets.symmetric(vertical: 8),
-                                child: Divider(),
+              child: NotificationListener<ScrollMetricsNotification>(
+                // Also sent on first layout and when the screen is resized.
+                onNotification: _scheduleSeenCheck,
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: _scheduleSeenCheck,
+                  child: Scrollbar(
+                    controller: _scrollController,
+                    child: SingleChildScrollView(
+                      key: _viewportKey,
+                      controller: _scrollController,
+                      child: Column(
+                        children: [
+                          if (_restored.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                              child: Text(
+                                'Your last saved answers are filled in.',
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.bodySmall,
                               ),
                             ),
-                          ),
-                      ],
-                      const SizedBox(height: 16),
-                    ],
+                          for (var i = 0; i < data.length; i++) ...[
+                            QuestionWidget(
+                              key: _questionKeys[data[i]['_question_id']],
+                              question: data[i],
+                              initialAnswer: _restored[data[i]['_question_id']],
+                              onAnswerChanged: (answer) => _setAnswer(
+                                data[i]['_question_id'] as String,
+                                answer,
+                              ),
+                            ),
+                            if (i < data.length - 1)
+                              Center(
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(maxWidth: kQuestionMaxWidth),
+                                  child: const Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 8),
+                                    child: Divider(),
+                                  ),
+                                ),
+                              ),
+                          ],
+                          const SizedBox(height: 16),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
