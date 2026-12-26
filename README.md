@@ -2,7 +2,7 @@
 
 A Flutter app that asks users a questionnaire and turns their answers into
 supplement recommendations grounded in an admin-curated set of reference
-documents.
+documents. [FEATURES.md](FEATURES.md) lists everything the app can do.
 
 ```
 Flutter app ──► Firebase Auth + Firestore (sign-in, questionnaires, answers)
